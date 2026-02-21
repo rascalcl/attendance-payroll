@@ -7,14 +7,12 @@ import { Label } from "@/components/ui/label";
 import { AlarmClock, LogOut, Camera, X, CheckCircle2, Keyboard, AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// スキャン後のフロー:
-//   select → scanner → (QR検出) → processing（API呼び出し中）
-//                                    ↓ 成功 → done（完了画面）
-//                                    ↓ エラー → error（エラー画面）
-//   ※確認画面(confirm)は廃止し、スキャン直後に即打刻する
-//   ※ただし休憩時間を設定したい場合は manual 経由で confirm を使う
+// ─── フロー定義 ───────────────────────────────────────────────────────────────
+// 出勤: select → scanner → processing → done / error
+// 退勤: select → scanner → checkout_confirm（スライダー） → processing → done / error
+// 手動: select → manual → [出勤: processing] / [退勤: checkout_confirm] → processing → done / error
 
-type Mode = "select" | "scanner" | "manual" | "confirm" | "processing" | "done" | "error";
+type Mode = "select" | "scanner" | "manual" | "checkout_confirm" | "processing" | "done" | "error";
 type AttendType = "checkin" | "checkout";
 
 // ─── カメラストリームのモジュールレベルキャッシュ ────────────────────────────────
@@ -70,14 +68,11 @@ function QrScanner({
         if (!cancelled) rafRef.current = requestAnimationFrame(scanLoop);
         return;
       }
-
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
       try {
         if (barcodeDetectorRef.current) {
           const barcodes = await barcodeDetectorRef.current.detect(canvas);
@@ -101,7 +96,6 @@ function QrScanner({
       } catch (e) {
         console.error("QR scan error:", e);
       }
-
       if (!cancelled && !detectedRef.current) {
         rafRef.current = requestAnimationFrame(scanLoop);
       }
@@ -171,8 +165,6 @@ export default function AttendancePage() {
   const [doneMessage, setDoneMessage] = useState("");
   const [doneType, setDoneType] = useState<AttendType>("checkin");
 
-  const utils = trpc.useUtils();
-
   const checkIn = trpc.attendance.checkIn.useMutation({
     onSuccess: (data) => {
       setDoneMessage(data.employee.name);
@@ -210,19 +202,20 @@ export default function AttendancePage() {
     setDoneMessage("");
   }, []);
 
-  // QRスキャン検出時：即API呼び出し（確認画面なし）
+  // QRスキャン検出時の処理
   const handleQrDetected = useCallback(
     (code: string) => {
       setEmployeeCode(code);
-      setMode("processing");
-      const now = new Date();
       if (attendType === "checkin") {
-        checkIn.mutate({ employeeCode: code, checkIn: now, breakMinutes });
+        // 出勤：即API呼び出し
+        setMode("processing");
+        checkIn.mutate({ employeeCode: code, checkIn: new Date(), breakMinutes: 0 });
       } else {
-        checkOut.mutate({ employeeCode: code, checkOut: now, breakMinutes });
+        // 退勤：スライダー画面へ
+        setMode("checkout_confirm");
       }
     },
-    [attendType, breakMinutes]
+    [attendType]
   );
 
   const handleQrError = useCallback((msg: string) => {
@@ -230,20 +223,22 @@ export default function AttendancePage() {
     setMode("error");
   }, []);
 
-  // 手動入力からの確認画面経由（休憩時間を調整したい場合）
-  const handleManualSubmit = () => {
-    if (!manualCode.trim()) return;
-    setEmployeeCode(manualCode.trim());
-    setMode("confirm");
+  // 退勤確認画面から打刻実行
+  const handleCheckoutConfirm = () => {
+    setMode("processing");
+    checkOut.mutate({ employeeCode, checkOut: new Date(), breakMinutes });
   };
 
-  const handleConfirm = () => {
-    const now = new Date();
-    setMode("processing");
+  // 手動入力から打刻
+  const handleManualSubmit = () => {
+    if (!manualCode.trim()) return;
+    const code = manualCode.trim();
+    setEmployeeCode(code);
     if (attendType === "checkin") {
-      checkIn.mutate({ employeeCode, checkIn: now, breakMinutes });
+      setMode("processing");
+      checkIn.mutate({ employeeCode: code, checkIn: new Date(), breakMinutes: 0 });
     } else {
-      checkOut.mutate({ employeeCode, checkOut: now, breakMinutes });
+      setMode("checkout_confirm");
     }
   };
 
@@ -290,8 +285,8 @@ export default function AttendancePage() {
             className="w-full h-12"
             onClick={() => {
               setErrorMessage("");
-              setMode("scanner");
               setEmployeeCode("");
+              setMode("scanner");
             }}
           >
             <Camera className="w-4 h-4 mr-2" />
@@ -300,6 +295,57 @@ export default function AttendancePage() {
           <Button variant="outline" className="w-full h-12" onClick={resetAll}>
             <X className="w-4 h-4 mr-2" />
             最初に戻る
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // ─── 退勤確認画面（スライダー） ──────────────────────────────────────────────
+  if (mode === "checkout_confirm") {
+    return (
+      <div className="px-4 py-6 space-y-5">
+        <div className="text-center">
+          <div className="w-16 h-16 rounded-full bg-orange-100 flex items-center justify-center mx-auto mb-3">
+            <LogOut className="w-8 h-8 text-orange-600" />
+          </div>
+          <h2 className="text-xl font-bold text-foreground">退勤登録</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            休憩時間を確認してください
+          </p>
+        </div>
+
+        {/* 休憩時間スライダー */}
+        <div className="bg-card rounded-xl border border-border p-5 space-y-4">
+          <div className="flex justify-between items-center">
+            <span className="text-base font-medium text-foreground">休憩時間</span>
+            <span className="text-2xl font-bold text-primary">{breakMinutes}分</span>
+          </div>
+          <Slider
+            value={[breakMinutes]}
+            min={0}
+            max={120}
+            step={5}
+            onValueChange={(v) => setBreakMinutes(v[0])}
+            className="w-full"
+          />
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>0分（休憩なし）</span>
+            <span>60分（標準）</span>
+            <span>120分</span>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <Button
+            className="w-full h-12 text-base font-semibold bg-orange-500 hover:bg-orange-600"
+            onClick={handleCheckoutConfirm}
+          >
+            退勤を記録する
+          </Button>
+          <Button variant="outline" className="w-full h-12" onClick={resetAll}>
+            <X className="w-4 h-4 mr-2" />
+            キャンセル
           </Button>
         </div>
       </div>
@@ -327,29 +373,10 @@ export default function AttendancePage() {
             {attendType === "checkin" ? "出勤" : "退勤"} — QRコードをスキャン
           </h2>
           <p className="text-sm text-muted-foreground">
-            従業員のQRコードをカメラに向けてください
+            {attendType === "checkin"
+              ? "従業員のQRコードをカメラに向けてください"
+              : "QRを読み取ると休憩時間の確認画面が表示されます"}
           </p>
-        </div>
-
-        {/* 休憩時間スライダー（スキャン前に設定） */}
-        <div className="bg-card rounded-xl border border-border px-4 py-3 space-y-2">
-          <div className="flex justify-between items-center">
-            <span className="text-sm font-medium text-foreground">休憩時間</span>
-            <span className="text-base font-bold text-primary">{breakMinutes}分</span>
-          </div>
-          <Slider
-            value={[breakMinutes]}
-            min={0}
-            max={120}
-            step={5}
-            onValueChange={(v) => setBreakMinutes(v[0])}
-            className="w-full"
-          />
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span>0分</span>
-            <span>60分（標準）</span>
-            <span>120分</span>
-          </div>
         </div>
 
         <QrScanner onDetected={handleQrDetected} onError={handleQrError} />
@@ -401,30 +428,9 @@ export default function AttendancePage() {
           />
         </div>
 
-        {/* 休憩時間スライダー */}
-        <div className="bg-card rounded-xl border border-border p-4 space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-sm font-medium text-foreground">休憩時間</span>
-            <span className="text-lg font-bold text-primary">{breakMinutes}分</span>
-          </div>
-          <Slider
-            value={[breakMinutes]}
-            min={0}
-            max={120}
-            step={5}
-            onValueChange={(v) => setBreakMinutes(v[0])}
-            className="w-full"
-          />
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span>0分（休憩なし）</span>
-            <span>60分（標準）</span>
-            <span>120分</span>
-          </div>
-        </div>
-
         <div className="flex gap-2">
           <Button className="flex-1" onClick={handleManualSubmit} disabled={!manualCode.trim()}>
-            打刻する
+            {attendType === "checkin" ? "出勤を記録する" : "休憩時間の確認へ"}
           </Button>
           <Button variant="outline" onClick={() => setMode("scanner")}>
             <Camera className="w-4 h-4 mr-1" />
@@ -435,74 +441,6 @@ export default function AttendancePage() {
           <X className="w-4 h-4 mr-2" />
           キャンセル
         </Button>
-      </div>
-    );
-  }
-
-  // ─── 確認画面（手動入力時のみ） ──────────────────────────────────────────────
-  if (mode === "confirm") {
-    const getEmployee = trpc.employees.getByCode.useQuery(
-      { code: employeeCode },
-      { enabled: !!employeeCode }
-    );
-    const employee = getEmployee.data;
-
-    return (
-      <div className="px-4 py-6 space-y-5">
-        <div className="text-center">
-          <div
-            className={cn(
-              "w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3",
-              attendType === "checkin" ? "bg-blue-100" : "bg-orange-100"
-            )}
-          >
-            {attendType === "checkin" ? (
-              <AlarmClock className="w-8 h-8 text-blue-600" />
-            ) : (
-              <LogOut className="w-8 h-8 text-orange-600" />
-            )}
-          </div>
-          <h2 className="text-xl font-bold text-foreground">
-            {attendType === "checkin" ? "出勤登録" : "退勤登録"}
-          </h2>
-        </div>
-
-        <div className="bg-card rounded-xl border border-border p-4 space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">従業員</span>
-            <span className="font-semibold text-foreground">
-              {getEmployee.isLoading ? "読み込み中..." : employee ? employee.name : (
-                <span className="text-destructive text-sm">未登録（{employeeCode}）</span>
-              )}
-            </span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">日時</span>
-            <span className="font-medium text-foreground text-sm">
-              {new Date().toLocaleString("ja-JP", {
-                year: "numeric", month: "2-digit", day: "2-digit",
-                hour: "2-digit", minute: "2-digit",
-              })}
-            </span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">休憩時間</span>
-            <span className="font-medium text-foreground text-sm">{breakMinutes}分</span>
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <Button
-            className="w-full h-12 text-base font-semibold"
-            onClick={handleConfirm}
-            disabled={getEmployee.isLoading || !employee}
-          >
-            {attendType === "checkin" ? "出勤を記録する" : "退勤を記録する"}
-          </Button>
-          <Button variant="outline" className="w-full h-12" onClick={resetAll}>
-            キャンセル
-          </Button>
-        </div>
       </div>
     );
   }
