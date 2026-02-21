@@ -1,0 +1,292 @@
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { useState, useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { Plus, Pencil, Trash2, QrCode, ChevronRight } from "lucide-react";
+import QRCode from "qrcode";
+
+interface EmployeeForm {
+  employeeCode: string;
+  name: string;
+  email: string;
+  phone: string;
+  department: string;
+  position: string;
+  hourlyWage: number;
+  overtimeWage: number;
+  transportationFee: number;
+  incomeTax: number;
+  residentTax: number;
+  employmentInsurance: number;
+  healthInsurance: number;
+  pensionInsurance: number;
+  adjustmentAmount: number;
+  yearEndAdjustment: number;
+}
+
+const defaultForm: EmployeeForm = {
+  employeeCode: "",
+  name: "",
+  email: "",
+  phone: "",
+  department: "",
+  position: "",
+  hourlyWage: 1000,
+  overtimeWage: 1250,
+  transportationFee: 0,
+  incomeTax: 0,
+  residentTax: 0,
+  employmentInsurance: 0,
+  healthInsurance: 0,
+  pensionInsurance: 0,
+  adjustmentAmount: 0,
+  yearEndAdjustment: 0,
+};
+
+function QRCodeCanvas({ code }: { code: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (canvasRef.current) {
+      QRCode.toCanvas(canvasRef.current, code, { width: 200, margin: 1 }).catch(console.error);
+    }
+  }, [code]);
+  return <canvas ref={canvasRef} className="rounded-lg" />;
+}
+
+export default function EmployeesPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+
+  const [showForm, setShowForm] = useState(false);
+  const [editEmployee, setEditEmployee] = useState<any | null>(null);
+  const [form, setForm] = useState<EmployeeForm>(defaultForm);
+  const [showQR, setShowQR] = useState<any | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+
+  const employees = trpc.employees.list.useQuery();
+  const utils = trpc.useUtils();
+
+  const createMutation = trpc.employees.create.useMutation({
+    onSuccess: () => {
+      toast.success("社員を追加しました");
+      setShowForm(false);
+      setForm(defaultForm);
+      utils.employees.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const updateMutation = trpc.employees.update.useMutation({
+    onSuccess: () => {
+      toast.success("社員情報を更新しました");
+      setEditEmployee(null);
+      utils.employees.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deleteMutation = trpc.employees.delete.useMutation({
+    onSuccess: () => {
+      toast.success("社員を削除しました");
+      utils.employees.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleEdit = (emp: any) => {
+    setEditEmployee(emp);
+    setForm({
+      employeeCode: emp.employeeCode,
+      name: emp.name,
+      email: emp.email ?? "",
+      phone: emp.phone ?? "",
+      department: emp.department ?? "",
+      position: emp.position ?? "",
+      hourlyWage: Number(emp.hourlyWage ?? 1000),
+      overtimeWage: Number(emp.overtimeWage ?? 1250),
+      transportationFee: Number(emp.transportationFee ?? 0),
+      incomeTax: Number(emp.incomeTax ?? 0),
+      residentTax: Number(emp.residentTax ?? 0),
+      employmentInsurance: Number(emp.employmentInsurance ?? 0),
+      healthInsurance: Number(emp.healthInsurance ?? 0),
+      pensionInsurance: Number(emp.pensionInsurance ?? 0),
+      adjustmentAmount: Number(emp.adjustmentAmount ?? 0),
+      yearEndAdjustment: Number(emp.yearEndAdjustment ?? 0),
+    });
+  };
+
+  const handleSave = () => {
+    if (editEmployee) {
+      updateMutation.mutate({ id: editEmployee.id, ...form });
+    } else {
+      createMutation.mutate(form);
+    }
+  };
+
+  const isOpen = showForm || !!editEmployee;
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+
+  return (
+    <div className="px-4 py-4 space-y-3">
+      {/* 追加ボタン（管理者のみ） */}
+      {isAdmin && (
+        <Button className="w-full" onClick={() => { setShowForm(true); setForm(defaultForm); }}>
+          <Plus className="w-4 h-4 mr-2" />
+          社員を追加
+        </Button>
+      )}
+
+      {/* 社員一覧 */}
+      {employees.isLoading ? (
+        <div className="text-center py-8 text-muted-foreground text-sm">読み込み中...</div>
+      ) : (employees.data ?? []).length === 0 ? (
+        <div className="text-center py-8 text-muted-foreground text-sm">社員が登録されていません</div>
+      ) : (
+        (employees.data ?? []).map((emp) => {
+          const isExpanded = expandedId === emp.id;
+          return (
+            <div key={emp.id} className="bg-card rounded-xl border border-border overflow-hidden">
+              <button
+                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition-colors"
+                onClick={() => setExpandedId(isExpanded ? null : emp.id)}
+              >
+                <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+                  <span className="text-sm font-bold text-primary">{emp.name[0]}</span>
+                </div>
+                <div className="flex-1 text-left">
+                  <p className="font-semibold text-foreground text-sm">{emp.name}</p>
+                  <p className="text-xs text-muted-foreground">{emp.email ?? emp.employeeCode}</p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    className="p-1.5 rounded-lg hover:bg-primary/10 text-primary"
+                    onClick={(e) => { e.stopPropagation(); setShowQR(emp); }}
+                  >
+                    <QrCode className="w-4 h-4" />
+                  </button>
+                  <ChevronRight className={`w-4 h-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                </div>
+              </button>
+
+              {isExpanded && (
+                <div className="border-t border-border px-4 py-3 space-y-2">
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div><span className="text-muted-foreground">社員コード: </span><span className="font-medium">{emp.employeeCode}</span></div>
+                    <div><span className="text-muted-foreground">部署: </span><span className="font-medium">{emp.department ?? "-"}</span></div>
+                    <div><span className="text-muted-foreground">役職: </span><span className="font-medium">{emp.position ?? "-"}</span></div>
+                    <div><span className="text-muted-foreground">時給: </span><span className="font-medium">¥{Number(emp.hourlyWage ?? 0).toLocaleString()}</span></div>
+                    <div><span className="text-muted-foreground">交通費: </span><span className="font-medium">¥{Number(emp.transportationFee ?? 0).toLocaleString()}</span></div>
+                    <div><span className="text-muted-foreground">雇用保険: </span><span className="font-medium">¥{Number(emp.employmentInsurance ?? 0).toLocaleString()}</span></div>
+                  </div>
+                  {isAdmin && (
+                    <div className="flex gap-2 pt-1">
+                      <Button size="sm" variant="outline" className="flex-1" onClick={() => handleEdit(emp)}>
+                        <Pencil className="w-3.5 h-3.5 mr-1" />編集
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="flex-1 text-destructive border-destructive/30 hover:bg-destructive/10"
+                        onClick={() => {
+                          if (confirm(`${emp.name} を削除しますか？`)) {
+                            deleteMutation.mutate({ id: emp.id });
+                          }
+                        }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5 mr-1" />削除
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })
+      )}
+
+      {/* QRコード表示ダイアログ */}
+      <Dialog open={!!showQR} onOpenChange={(open) => !open && setShowQR(null)}>
+        <DialogContent className="max-w-xs mx-4 text-center">
+          <DialogHeader>
+            <DialogTitle>{showQR?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="flex justify-center py-2">
+            {showQR && <QRCodeCanvas code={showQR.employeeCode} />}
+          </div>
+          <p className="text-xs text-muted-foreground">社員コード: {showQR?.employeeCode}</p>
+        </DialogContent>
+      </Dialog>
+
+      {/* 社員追加・編集ダイアログ */}
+      <Dialog open={isOpen} onOpenChange={(open) => { if (!open) { setShowForm(false); setEditEmployee(null); } }}>
+        <DialogContent className="max-w-sm mx-4 max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editEmployee ? "社員情報の編集" : "社員の追加"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">社員コード *</Label>
+                <Input value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value })} placeholder="EMP001" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">氏名 *</Label>
+                <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="山田 太郎" />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">メールアドレス</Label>
+              <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="example@email.com" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">部署</Label>
+                <Input value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">役職</Label>
+                <Input value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
+              </div>
+            </div>
+            <div className="border-t border-border pt-3">
+              <p className="text-xs font-semibold text-muted-foreground mb-2">給与設定</p>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { label: "時給 (円)", key: "hourlyWage" },
+                  { label: "残業単価 (円)", key: "overtimeWage" },
+                  { label: "交通費 (円)", key: "transportationFee" },
+                  { label: "市県民税 (円)", key: "residentTax" },
+                  { label: "源泉徴収税 (円)", key: "incomeTax" },
+                  { label: "雇用保険 (円)", key: "employmentInsurance" },
+                  { label: "健康保険 (円)", key: "healthInsurance" },
+                  { label: "厚生年金 (円)", key: "pensionInsurance" },
+                  { label: "調整金 (円)", key: "adjustmentAmount" },
+                  { label: "年末調整 (円)", key: "yearEndAdjustment" },
+                ].map(({ label, key }) => (
+                  <div key={key} className="space-y-1">
+                    <Label className="text-xs">{label}</Label>
+                    <Input
+                      type="number"
+                      value={(form as any)[key]}
+                      onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setShowForm(false); setEditEmployee(null); }}>キャンセル</Button>
+            <Button onClick={handleSave} disabled={isSaving || !form.name || !form.employeeCode}>
+              {isSaving ? "保存中..." : "保存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

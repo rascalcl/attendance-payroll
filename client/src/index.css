@@ -133,6 +133,69 @@
   }
 }
 
+/* モバイルアプリ風レイアウト */
+.app-container {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  position: relative;
+  background: var(--background);
+}
+
+/* ボトムナビ用のパディング */
+.page-content {
+  padding-bottom: 80px;
+  padding-top: 56px;
+}
+
+/* ボトムナビ */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  background: white;
+  border-top: 1px solid var(--border);
+  z-index: 50;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ページヘッダー */
+.page-header {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  background: white;
+  border-bottom: 1px solid var(--border);
+  z-index: 40;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 1rem;
+}
+
+/* QRコードスキャナー */
+#qr-reader {
+  width: 100% !important;
+  border: none !important;
+}
+#qr-reader video {
+  width: 100% !important;
+  border-radius: 0.5rem;
+}
+#qr-reader__scan_region {
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+#qr-reader__dashboard {
+  display: none !important;
+}
+
 @layer components {
   /**
    * Custom container utility that centers content and adds responsive padding.

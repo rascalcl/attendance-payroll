@@ -1,28 +1,379 @@
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  calculatePayrollFromAttendance,
+  createAttendanceRecord,
+  createEmployee,
+  deleteAttendanceRecord,
+  deleteEmployee,
+  getAllEmployees,
+  getAllUsers,
+  getAttendanceCountByEmployee,
+  getAttendanceRecordById,
+  getAttendanceRecords,
+  getEmployeeByCode,
+  getEmployeeById,
+  getEmployeeByUserId,
+  getMonthlyPayrollSummary,
+  getPayrollRecords,
+  getPayrollSettings,
+  updateAttendanceRecord,
+  updateEmployee,
+  updatePayrollSettings,
+  updateUserRole,
+  upsertPayrollRecord,
+} from "./db";
+
+// ─── Middleware ───────────────────────────────────────────────────────────────
+
+const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "管理者権限が必要です" });
+  return next({ ctx });
+});
+
+const adminOrAccountingProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (ctx.user.role !== "admin" && ctx.user.role !== "accounting") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "管理者または経理権限が必要です" });
+  }
+  return next({ ctx });
+});
+
+// ─── App Router ───────────────────────────────────────────────────────────────
 
 export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
+
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query((opts) => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
+      return { success: true } as const;
     }),
   }),
 
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
+  // ─── Users ───────────────────────────────────────────────────────────
+  users: router({
+    list: adminProcedure.query(async () => {
+      return getAllUsers();
+    }),
+    updateRole: adminProcedure
+      .input(
+        z.object({
+          userId: z.number(),
+          role: z.enum(["admin", "accounting", "display", "employee", "user"]),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await updateUserRole(input.userId, input.role);
+        return { success: true };
+      }),
+  }),
+
+  // ─── Employees ───────────────────────────────────────────────────────
+  employees: router({
+    list: protectedProcedure.query(async () => {
+      return getAllEmployees();
+    }),
+
+    get: protectedProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+      return getEmployeeById(input.id);
+    }),
+
+    getByCode: publicProcedure.input(z.object({ code: z.string() })).query(async ({ input }) => {
+      return getEmployeeByCode(input.code);
+    }),
+
+    getMyEmployee: protectedProcedure.query(async ({ ctx }) => {
+      return getEmployeeByUserId(ctx.user.id);
+    }),
+
+    create: adminProcedure
+      .input(
+        z.object({
+          employeeCode: z.string().min(1),
+          name: z.string().min(1),
+          email: z.string().email().optional().or(z.literal("")),
+          phone: z.string().optional(),
+          department: z.string().optional(),
+          position: z.string().optional(),
+          hourlyWage: z.number().optional(),
+          overtimeWage: z.number().optional(),
+          transportationFee: z.number().optional(),
+          incomeTax: z.number().optional(),
+          residentTax: z.number().optional(),
+          employmentInsurance: z.number().optional(),
+          healthInsurance: z.number().optional(),
+          pensionInsurance: z.number().optional(),
+          adjustmentAmount: z.number().optional(),
+          yearEndAdjustment: z.number().optional(),
+          userId: z.number().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await createEmployee({
+          ...input,
+          hourlyWage: input.hourlyWage ? String(input.hourlyWage) : "1000",
+          overtimeWage: input.overtimeWage ? String(input.overtimeWage) : "1250",
+          transportationFee: input.transportationFee ? String(input.transportationFee) : "0",
+          incomeTax: input.incomeTax ? String(input.incomeTax) : "0",
+          residentTax: input.residentTax ? String(input.residentTax) : "0",
+          employmentInsurance: input.employmentInsurance ? String(input.employmentInsurance) : "0",
+          healthInsurance: input.healthInsurance ? String(input.healthInsurance) : "0",
+          pensionInsurance: input.pensionInsurance ? String(input.pensionInsurance) : "0",
+          adjustmentAmount: input.adjustmentAmount ? String(input.adjustmentAmount) : "0",
+          yearEndAdjustment: input.yearEndAdjustment ? String(input.yearEndAdjustment) : "0",
+        });
+        return { success: true };
+      }),
+
+    update: adminProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          employeeCode: z.string().min(1).optional(),
+          name: z.string().min(1).optional(),
+          email: z.string().optional(),
+          phone: z.string().optional(),
+          department: z.string().optional(),
+          position: z.string().optional(),
+          hourlyWage: z.number().optional(),
+          overtimeWage: z.number().optional(),
+          transportationFee: z.number().optional(),
+          incomeTax: z.number().optional(),
+          residentTax: z.number().optional(),
+          employmentInsurance: z.number().optional(),
+          healthInsurance: z.number().optional(),
+          pensionInsurance: z.number().optional(),
+          adjustmentAmount: z.number().optional(),
+          yearEndAdjustment: z.number().optional(),
+          userId: z.number().optional().nullable(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { id, ...rest } = input;
+        const updateData: Record<string, unknown> = {};
+        if (rest.employeeCode !== undefined) updateData.employeeCode = rest.employeeCode;
+        if (rest.name !== undefined) updateData.name = rest.name;
+        if (rest.email !== undefined) updateData.email = rest.email;
+        if (rest.phone !== undefined) updateData.phone = rest.phone;
+        if (rest.department !== undefined) updateData.department = rest.department;
+        if (rest.position !== undefined) updateData.position = rest.position;
+        if (rest.hourlyWage !== undefined) updateData.hourlyWage = String(rest.hourlyWage);
+        if (rest.overtimeWage !== undefined) updateData.overtimeWage = String(rest.overtimeWage);
+        if (rest.transportationFee !== undefined) updateData.transportationFee = String(rest.transportationFee);
+        if (rest.incomeTax !== undefined) updateData.incomeTax = String(rest.incomeTax);
+        if (rest.residentTax !== undefined) updateData.residentTax = String(rest.residentTax);
+        if (rest.employmentInsurance !== undefined) updateData.employmentInsurance = String(rest.employmentInsurance);
+        if (rest.healthInsurance !== undefined) updateData.healthInsurance = String(rest.healthInsurance);
+        if (rest.pensionInsurance !== undefined) updateData.pensionInsurance = String(rest.pensionInsurance);
+        if (rest.adjustmentAmount !== undefined) updateData.adjustmentAmount = String(rest.adjustmentAmount);
+        if (rest.yearEndAdjustment !== undefined) updateData.yearEndAdjustment = String(rest.yearEndAdjustment);
+        if (rest.userId !== undefined) updateData.userId = rest.userId;
+        await updateEmployee(id, updateData as any);
+        return { success: true };
+      }),
+
+    delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+      await deleteEmployee(input.id);
+      return { success: true };
+    }),
+  }),
+
+  // ─── Attendance ───────────────────────────────────────────────────────
+  attendance: router({
+    list: protectedProcedure
+      .input(
+        z.object({
+          employeeId: z.number().optional(),
+          yearMonth: z.string().optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 従業員は自分のデータのみ
+        if (ctx.user.role === "employee" || ctx.user.role === "user") {
+          const myEmployee = await getEmployeeByUserId(ctx.user.id);
+          if (!myEmployee) return [];
+          return getAttendanceRecords(myEmployee.id, input.yearMonth);
+        }
+        return getAttendanceRecords(input.employeeId, input.yearMonth);
+      }),
+
+    checkIn: protectedProcedure
+      .input(
+        z.object({
+          employeeCode: z.string(),
+          checkIn: z.date(),
+          breakMinutes: z.number().default(60),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const employee = await getEmployeeByCode(input.employeeCode);
+        if (!employee) throw new TRPCError({ code: "NOT_FOUND", message: "従業員が見つかりません" });
+        await createAttendanceRecord({
+          employeeId: employee.id,
+          checkIn: input.checkIn,
+          breakMinutes: input.breakMinutes,
+          createdBy: ctx.user.id,
+        });
+        return { success: true, employee };
+      }),
+
+    checkOut: protectedProcedure
+      .input(
+        z.object({
+          employeeCode: z.string(),
+          checkOut: z.date(),
+          breakMinutes: z.number().default(60),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const employee = await getEmployeeByCode(input.employeeCode);
+        if (!employee) throw new TRPCError({ code: "NOT_FOUND", message: "従業員が見つかりません" });
+
+        // 最新の出勤記録（退勤未記録）を取得
+        const records = await getAttendanceRecords(employee.id);
+        const openRecord = records.find((r) => r.record.checkOut === null || r.record.checkOut === undefined);
+        if (!openRecord) throw new TRPCError({ code: "NOT_FOUND", message: "出勤記録が見つかりません" });
+
+        const checkIn = openRecord.record.checkIn;
+        const totalMinutes = (input.checkOut.getTime() - checkIn.getTime()) / 60000 - input.breakMinutes;
+        const workMinutes = Math.max(0, Math.round(totalMinutes));
+
+        await updateAttendanceRecord(openRecord.record.id, {
+          checkOut: input.checkOut,
+          breakMinutes: input.breakMinutes,
+          workMinutes,
+          updatedBy: ctx.user.id,
+        });
+        return { success: true, employee, workMinutes };
+      }),
+
+    update: adminProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          checkIn: z.date().optional(),
+          checkOut: z.date().optional().nullable(),
+          breakMinutes: z.number().optional(),
+          note: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...rest } = input;
+        const updateData: Record<string, unknown> = { updatedBy: ctx.user.id };
+        if (rest.checkIn !== undefined) updateData.checkIn = rest.checkIn;
+        if (rest.checkOut !== undefined) updateData.checkOut = rest.checkOut;
+        if (rest.breakMinutes !== undefined) updateData.breakMinutes = rest.breakMinutes;
+        if (rest.note !== undefined) updateData.note = rest.note;
+
+        // workMinutes を再計算
+        const record = await getAttendanceRecordById(id);
+        if (record) {
+          const checkIn = (rest.checkIn ?? record.checkIn) as Date;
+          const checkOut = rest.checkOut !== undefined ? rest.checkOut : record.checkOut;
+          const breakMin = rest.breakMinutes ?? record.breakMinutes ?? 60;
+          if (checkOut) {
+            const totalMin = (checkOut.getTime() - checkIn.getTime()) / 60000 - breakMin;
+            updateData.workMinutes = Math.max(0, Math.round(totalMin));
+          }
+        }
+
+        await updateAttendanceRecord(id, updateData as any);
+        return { success: true };
+      }),
+
+    delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+      await deleteAttendanceRecord(input.id);
+      return { success: true };
+    }),
+
+    countByEmployee: protectedProcedure.query(async () => {
+      return getAttendanceCountByEmployee();
+    }),
+  }),
+
+  // ─── Payroll ──────────────────────────────────────────────────────────
+  payroll: router({
+    settings: protectedProcedure.query(async () => {
+      return getPayrollSettings();
+    }),
+
+    updateSettings: adminProcedure
+      .input(
+        z.object({
+          closingDay: z.number().min(1).max(31).optional(),
+          overtimeThresholdMinutes: z.number().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await updatePayrollSettings(input);
+        return { success: true };
+      }),
+
+    calculate: adminOrAccountingProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          yearMonth: z.string(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const result = await calculatePayrollFromAttendance(input.employeeId, input.yearMonth);
+        if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "計算できませんでした" });
+        await upsertPayrollRecord(result);
+        return result;
+      }),
+
+    calculateAll: adminOrAccountingProcedure
+      .input(z.object({ yearMonth: z.string() }))
+      .mutation(async ({ input }) => {
+        const allEmployees = await getAllEmployees();
+        const results = [];
+        for (const emp of allEmployees) {
+          const result = await calculatePayrollFromAttendance(emp.id, input.yearMonth);
+          if (result) {
+            await upsertPayrollRecord(result);
+            results.push(result);
+          }
+        }
+        return { success: true, count: results.length };
+      }),
+
+    list: protectedProcedure
+      .input(
+        z.object({
+          employeeId: z.number().optional(),
+          yearMonth: z.string().optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 従業員は自分のデータのみ
+        if (ctx.user.role === "employee" || ctx.user.role === "user") {
+          const myEmployee = await getEmployeeByUserId(ctx.user.id);
+          if (!myEmployee) return [];
+          return getPayrollRecords(myEmployee.id, input.yearMonth);
+        }
+        return getPayrollRecords(input.employeeId, input.yearMonth);
+      }),
+
+    monthlySummary: adminOrAccountingProcedure.query(async () => {
+      return getMonthlyPayrollSummary();
+    }),
+
+    getMyPayslip: protectedProcedure
+      .input(z.object({ yearMonth: z.string() }))
+      .query(async ({ ctx, input }) => {
+        const myEmployee = await getEmployeeByUserId(ctx.user.id);
+        if (!myEmployee) return null;
+        const records = await getPayrollRecords(myEmployee.id, input.yearMonth);
+        return records.length > 0 ? records[0] : null;
+      }),
+  }),
 });
 
 export type AppRouter = typeof appRouter;
