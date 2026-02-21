@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, QrCode, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2, QrCode, ChevronRight, Users, Shield } from "lucide-react";
 import QRCode from "qrcode";
 
 interface EmployeeForm {
@@ -47,6 +49,22 @@ const defaultForm: EmployeeForm = {
   yearEndAdjustment: 0,
 };
 
+const ROLE_LABELS: Record<string, string> = {
+  admin: "管理者",
+  accounting: "経理",
+  display: "表示用",
+  employee: "従業員",
+  user: "従業員",
+};
+
+const ROLE_COLORS: Record<string, string> = {
+  admin: "bg-red-100 text-red-700",
+  accounting: "bg-purple-100 text-purple-700",
+  display: "bg-green-100 text-green-700",
+  employee: "bg-blue-100 text-blue-700",
+  user: "bg-blue-100 text-blue-700",
+};
+
 function QRCodeCanvas({ code }: { code: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -61,13 +79,19 @@ export default function EmployeesPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
 
+  // ─── 従業員タブ state ───────────────────────────────────────────────────────
   const [showForm, setShowForm] = useState(false);
   const [editEmployee, setEditEmployee] = useState<any | null>(null);
   const [form, setForm] = useState<EmployeeForm>(defaultForm);
   const [showQR, setShowQR] = useState<any | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
+  // ─── ユーザー管理タブ state ─────────────────────────────────────────────────
+  const [editingUser, setEditingUser] = useState<any | null>(null);
+  const [newRole, setNewRole] = useState<string>("");
+
   const employees = trpc.employees.list.useQuery();
+  const usersList = trpc.users.list.useQuery(undefined, { enabled: isAdmin });
   const utils = trpc.useUtils();
 
   const createMutation = trpc.employees.create.useMutation({
@@ -93,6 +117,15 @@ export default function EmployeesPage() {
     onSuccess: () => {
       toast.success("社員を削除しました");
       utils.employees.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const updateRoleMutation = trpc.users.updateRole.useMutation({
+    onSuccess: () => {
+      toast.success("ロールを変更しました。次回ログイン時に反映されます。");
+      setEditingUser(null);
+      utils.users.list.invalidate();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -127,85 +160,98 @@ export default function EmployeesPage() {
     }
   };
 
+  const handleRoleEdit = (u: any) => {
+    setEditingUser(u);
+    setNewRole(u.role ?? "employee");
+  };
+
+  const handleRoleSave = () => {
+    if (!editingUser || !newRole) return;
+    updateRoleMutation.mutate({ userId: editingUser.id, role: newRole as any });
+  };
+
   const isOpen = showForm || !!editEmployee;
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <div className="px-4 py-4 space-y-3">
-      {/* 追加ボタン（管理者のみ） */}
-      {isAdmin && (
-        <Button className="w-full" onClick={() => { setShowForm(true); setForm(defaultForm); }}>
-          <Plus className="w-4 h-4 mr-2" />
-          社員を追加
-        </Button>
-      )}
+    <div className="px-4 py-4">
+      {isAdmin ? (
+        <Tabs defaultValue="employees">
+          <TabsList className="w-full mb-4">
+            <TabsTrigger value="employees" className="flex-1">
+              <Users className="w-4 h-4 mr-1" />
+              社員一覧
+            </TabsTrigger>
+            <TabsTrigger value="users" className="flex-1">
+              <Shield className="w-4 h-4 mr-1" />
+              ユーザー管理
+            </TabsTrigger>
+          </TabsList>
 
-      {/* 社員一覧 */}
-      {employees.isLoading ? (
-        <div className="text-center py-8 text-muted-foreground text-sm">読み込み中...</div>
-      ) : (employees.data ?? []).length === 0 ? (
-        <div className="text-center py-8 text-muted-foreground text-sm">社員が登録されていません</div>
-      ) : (
-        (employees.data ?? []).map((emp) => {
-          const isExpanded = expandedId === emp.id;
-          return (
-            <div key={emp.id} className="bg-card rounded-xl border border-border overflow-hidden">
-              <button
-                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition-colors"
-                onClick={() => setExpandedId(isExpanded ? null : emp.id)}
-              >
-                <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
-                  <span className="text-sm font-bold text-primary">{emp.name[0]}</span>
-                </div>
-                <div className="flex-1 text-left">
-                  <p className="font-semibold text-foreground text-sm">{emp.name}</p>
-                  <p className="text-xs text-muted-foreground">{emp.email ?? emp.employeeCode}</p>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    className="p-1.5 rounded-lg hover:bg-primary/10 text-primary"
-                    onClick={(e) => { e.stopPropagation(); setShowQR(emp); }}
-                  >
-                    <QrCode className="w-4 h-4" />
-                  </button>
-                  <ChevronRight className={`w-4 h-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`} />
-                </div>
-              </button>
+          {/* ─── 社員一覧タブ ─────────────────────────────────────────────── */}
+          <TabsContent value="employees" className="space-y-3">
+            <Button className="w-full" onClick={() => { setShowForm(true); setForm(defaultForm); }}>
+              <Plus className="w-4 h-4 mr-2" />
+              社員を追加
+            </Button>
+            <EmployeeList
+              employees={employees.data ?? []}
+              isLoading={employees.isLoading}
+              isAdmin={isAdmin}
+              expandedId={expandedId}
+              setExpandedId={setExpandedId}
+              setShowQR={setShowQR}
+              handleEdit={handleEdit}
+              deleteMutation={deleteMutation}
+            />
+          </TabsContent>
 
-              {isExpanded && (
-                <div className="border-t border-border px-4 py-3 space-y-2">
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div><span className="text-muted-foreground">社員コード: </span><span className="font-medium">{emp.employeeCode}</span></div>
-                    <div><span className="text-muted-foreground">部署: </span><span className="font-medium">{emp.department ?? "-"}</span></div>
-                    <div><span className="text-muted-foreground">役職: </span><span className="font-medium">{emp.position ?? "-"}</span></div>
-                    <div><span className="text-muted-foreground">時給: </span><span className="font-medium">¥{Number(emp.hourlyWage ?? 0).toLocaleString()}</span></div>
-                    <div><span className="text-muted-foreground">交通費: </span><span className="font-medium">¥{Number(emp.transportationFee ?? 0).toLocaleString()}</span></div>
-                    <div><span className="text-muted-foreground">雇用保険: </span><span className="font-medium">¥{Number(emp.employmentInsurance ?? 0).toLocaleString()}</span></div>
+          {/* ─── ユーザー管理タブ ─────────────────────────────────────────── */}
+          <TabsContent value="users" className="space-y-3">
+            <p className="text-xs text-muted-foreground bg-muted rounded-lg p-3">
+              ログインユーザーのロール（権限）を管理します。変更は次回ログイン時に反映されます。
+            </p>
+            {usersList.isLoading ? (
+              <div className="text-center py-8 text-muted-foreground text-sm">読み込み中...</div>
+            ) : (usersList.data ?? []).length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground text-sm">ユーザーが登録されていません</div>
+            ) : (
+              (usersList.data ?? []).map((u: any) => (
+                <div key={u.id} className="bg-card rounded-xl border border-border px-4 py-3 flex items-center gap-3">
+                  <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+                    <span className="text-sm font-bold text-primary">{(u.name ?? "?")[0]}</span>
                   </div>
-                  {isAdmin && (
-                    <div className="flex gap-2 pt-1">
-                      <Button size="sm" variant="outline" className="flex-1" onClick={() => handleEdit(emp)}>
-                        <Pencil className="w-3.5 h-3.5 mr-1" />編集
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 text-destructive border-destructive/30 hover:bg-destructive/10"
-                        onClick={() => {
-                          if (confirm(`${emp.name} を削除しますか？`)) {
-                            deleteMutation.mutate({ id: emp.id });
-                          }
-                        }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5 mr-1" />削除
-                      </Button>
-                    </div>
-                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-sm text-foreground truncate">{u.name ?? "(名前なし)"}</p>
+                    <p className="text-xs text-muted-foreground truncate">{u.email ?? u.openId}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ROLE_COLORS[u.role ?? "user"] ?? "bg-gray-100 text-gray-700"}`}>
+                      {ROLE_LABELS[u.role ?? "user"] ?? u.role}
+                    </span>
+                    <Button size="sm" variant="outline" onClick={() => handleRoleEdit(u)}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
                 </div>
-              )}
-            </div>
-          );
-        })
+              ))
+            )}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        /* 管理者以外は社員一覧のみ（閲覧のみ） */
+        <div className="space-y-3">
+          <EmployeeList
+            employees={employees.data ?? []}
+            isLoading={employees.isLoading}
+            isAdmin={false}
+            expandedId={expandedId}
+            setExpandedId={setExpandedId}
+            setShowQR={setShowQR}
+            handleEdit={handleEdit}
+            deleteMutation={deleteMutation}
+          />
+        </div>
       )}
 
       {/* QRコード表示ダイアログ */}
@@ -218,6 +264,7 @@ export default function EmployeesPage() {
             {showQR && <QRCodeCanvas code={showQR.employeeCode} />}
           </div>
           <p className="text-xs text-muted-foreground">社員コード: {showQR?.employeeCode}</p>
+          <p className="text-xs text-muted-foreground">このQRコードを打刻端末にかざして使用します</p>
         </DialogContent>
       </Dialog>
 
@@ -287,6 +334,135 @@ export default function EmployeesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ロール変更ダイアログ */}
+      <Dialog open={!!editingUser} onOpenChange={(open) => !open && setEditingUser(null)}>
+        <DialogContent className="max-w-xs mx-4">
+          <DialogHeader>
+            <DialogTitle>ロールの変更</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <p className="text-sm font-medium text-foreground">{editingUser?.name}</p>
+              <p className="text-xs text-muted-foreground">{editingUser?.email}</p>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-xs">新しいロール</Label>
+              <Select value={newRole} onValueChange={setNewRole}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="admin">管理者 — 全機能・編集権限</SelectItem>
+                  <SelectItem value="accounting">経理 — 給与・記録閲覧</SelectItem>
+                  <SelectItem value="display">表示用 — 打刻のみ</SelectItem>
+                  <SelectItem value="employee">従業員 — 自分のデータのみ</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setEditingUser(null)}>キャンセル</Button>
+            <Button onClick={handleRoleSave} disabled={updateRoleMutation.isPending}>
+              {updateRoleMutation.isPending ? "変更中..." : "変更する"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+// ─── 社員リストコンポーネント ─────────────────────────────────────────────────────
+
+function EmployeeList({
+  employees,
+  isLoading,
+  isAdmin,
+  expandedId,
+  setExpandedId,
+  setShowQR,
+  handleEdit,
+  deleteMutation,
+}: {
+  employees: any[];
+  isLoading: boolean;
+  isAdmin: boolean;
+  expandedId: number | null;
+  setExpandedId: (id: number | null) => void;
+  setShowQR: (emp: any) => void;
+  handleEdit: (emp: any) => void;
+  deleteMutation: any;
+}) {
+  if (isLoading) {
+    return <div className="text-center py-8 text-muted-foreground text-sm">読み込み中...</div>;
+  }
+  if (employees.length === 0) {
+    return <div className="text-center py-8 text-muted-foreground text-sm">社員が登録されていません</div>;
+  }
+
+  return (
+    <>
+      {employees.map((emp) => {
+        const isExpanded = expandedId === emp.id;
+        return (
+          <div key={emp.id} className="bg-card rounded-xl border border-border overflow-hidden">
+            <button
+              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition-colors"
+              onClick={() => setExpandedId(isExpanded ? null : emp.id)}
+            >
+              <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+                <span className="text-sm font-bold text-primary">{emp.name[0]}</span>
+              </div>
+              <div className="flex-1 text-left">
+                <p className="font-semibold text-foreground text-sm">{emp.name}</p>
+                <p className="text-xs text-muted-foreground">{emp.email ?? emp.employeeCode}</p>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  className="p-1.5 rounded-lg hover:bg-primary/10 text-primary"
+                  onClick={(e) => { e.stopPropagation(); setShowQR(emp); }}
+                >
+                  <QrCode className="w-4 h-4" />
+                </button>
+                <ChevronRight className={`w-4 h-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+              </div>
+            </button>
+
+            {isExpanded && (
+              <div className="border-t border-border px-4 py-3 space-y-2">
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div><span className="text-muted-foreground">社員コード: </span><span className="font-medium">{emp.employeeCode}</span></div>
+                  <div><span className="text-muted-foreground">部署: </span><span className="font-medium">{emp.department ?? "-"}</span></div>
+                  <div><span className="text-muted-foreground">役職: </span><span className="font-medium">{emp.position ?? "-"}</span></div>
+                  <div><span className="text-muted-foreground">時給: </span><span className="font-medium">¥{Number(emp.hourlyWage ?? 0).toLocaleString()}</span></div>
+                  <div><span className="text-muted-foreground">交通費: </span><span className="font-medium">¥{Number(emp.transportationFee ?? 0).toLocaleString()}</span></div>
+                  <div><span className="text-muted-foreground">雇用保険: </span><span className="font-medium">¥{Number(emp.employmentInsurance ?? 0).toLocaleString()}</span></div>
+                </div>
+                {isAdmin && (
+                  <div className="flex gap-2 pt-1">
+                    <Button size="sm" variant="outline" className="flex-1" onClick={() => handleEdit(emp)}>
+                      <Pencil className="w-3.5 h-3.5 mr-1" />編集
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 text-destructive border-destructive/30 hover:bg-destructive/10"
+                      onClick={() => {
+                        if (confirm(`${emp.name} を削除しますか？`)) {
+                          deleteMutation.mutate({ id: emp.id });
+                        }
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 mr-1" />削除
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
   );
 }

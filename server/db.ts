@@ -52,12 +52,15 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     values.lastSignedIn = user.lastSignedIn;
     updateSet.lastSignedIn = user.lastSignedIn;
   }
+  // 新規ユーザーのデフォルトロール設定（既存ユーザーのロールは上書きしない）
   if (user.role !== undefined) {
     values.role = user.role;
-    updateSet.role = user.role;
+    // updateSet にはロールを含めない → 既存ユーザーのロールを保持
   } else if (user.openId === ENV.ownerOpenId) {
     values.role = "admin";
-    updateSet.role = "admin";
+    // オーナーも既存ロールを保持（管理者から降格させない）
+  } else {
+    values.role = "employee";
   }
 
   if (!values.lastSignedIn) values.lastSignedIn = new Date();
