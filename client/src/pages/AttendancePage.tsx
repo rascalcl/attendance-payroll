@@ -16,6 +16,159 @@ interface ScanResult {
   attendType: AttendType;
 }
 
+// QRスキャナーコンポーネント（Reactのツリー外でDOMを管理しない純粋なcanvas実装）
+function QrScanner({
+  onDetected,
+  onError,
+}: {
+  onDetected: (code: string) => void;
+  onError: (err: string) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const detectedRef = useRef(false);
+  // BarcodeDetectorは1回だけ生成してキャッシュ
+  const barcodeDetectorRef = useRef<any>(null);
+  const useJsQrRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    // BarcodeDetectorの初期化（1回だけ）
+    if (!barcodeDetectorRef.current && !useJsQrRef.current) {
+      if ("BarcodeDetector" in window) {
+        try {
+          // @ts-ignore
+          barcodeDetectorRef.current = new BarcodeDetector({ formats: ["qr_code"] });
+        } catch (_) {
+          useJsQrRef.current = true;
+        }
+      } else {
+        useJsQrRef.current = true;
+      }
+    }
+
+    const scanLoop = async () => {
+      if (cancelled || detectedRef.current) return;
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      // videoが準備できるまで待つ（width>0 かつ readyState>=3）
+      if (!video || !canvas || video.readyState < 3 || video.videoWidth === 0) {
+        if (!cancelled) rafRef.current = requestAnimationFrame(scanLoop);
+        return;
+      }
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      try {
+        if (barcodeDetectorRef.current) {
+          // BarcodeDetector API（Chrome/Android対応）
+          const barcodes = await barcodeDetectorRef.current.detect(canvas);
+          if (cancelled || detectedRef.current) return;
+          if (barcodes.length > 0) {
+            detectedRef.current = true;
+            onDetected(barcodes[0].rawValue);
+            return;
+          }
+        } else {
+          // フォールバック: jsQR
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const jsQR = (await import("jsqr")).default;
+          if (cancelled || detectedRef.current) return;
+          const code = jsQR(imageData.data, imageData.width, imageData.height);
+          if (code) {
+            detectedRef.current = true;
+            onDetected(code.data);
+            return;
+          }
+        }
+      } catch (e) {
+        console.error("QR scan error:", e);
+      }
+
+      if (!cancelled && !detectedRef.current) {
+        rafRef.current = requestAnimationFrame(scanLoop);
+      }
+    };
+
+    const startCamera = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        const video = videoRef.current;
+        if (video) {
+          video.srcObject = stream;
+          try {
+            await video.play();
+          } catch (playErr) {
+            console.error("video.play() failed:", playErr);
+          }
+          if (!cancelled) scanLoop();
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        console.error("getUserMedia error:", err);
+        if (err?.name === "NotAllowedError") {
+          onError("カメラのアクセスが拒否されました。手動入力をお使いください。");
+        } else {
+          onError("カメラの起動に失敗しました。手動入力をお使いください。");
+        }
+      }
+    };
+
+    startCamera();
+
+    return () => {
+      cancelled = true;
+      detectedRef.current = true; // ループ停止フラグ
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []); // マウント時のみ実行
+
+  return (
+    <div className="relative rounded-xl overflow-hidden bg-black" style={{ aspectRatio: "4/3" }}>
+      <video
+        ref={videoRef}
+        className="w-full h-full object-cover"
+        playsInline
+        muted
+        autoPlay
+      />
+      {/* QRコード照準枠 */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <div className="w-48 h-48 border-2 border-white rounded-lg opacity-80">
+          <div className="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-white rounded-tl-lg" />
+          <div className="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-white rounded-tr-lg" />
+          <div className="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-white rounded-bl-lg" />
+          <div className="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-white rounded-br-lg" />
+        </div>
+      </div>
+      {/* 非表示canvas（解析用） */}
+      <canvas ref={canvasRef} className="hidden" />
+    </div>
+  );
+}
+
 export default function AttendancePage() {
   const [mode, setMode] = useState<Mode>("select");
   const [attendType, setAttendType] = useState<AttendType>("checkin");
@@ -23,9 +176,6 @@ export default function AttendancePage() {
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [manualCode, setManualCode] = useState("");
-  const [scannerReady, setScannerReady] = useState(false);
-  const scannerRef = useRef<any>(null);
-  const scannerDivId = "qr-reader-div";
 
   const checkIn = trpc.attendance.checkIn.useMutation({
     onSuccess: (data) => {
@@ -40,7 +190,9 @@ export default function AttendancePage() {
     onSuccess: (data) => {
       const hours = Math.floor((data.workMinutes ?? 0) / 60);
       const mins = (data.workMinutes ?? 0) % 60;
-      toast.success(`${data.employee.name} さんの退勤を記録しました（勤務 ${hours}時間${mins}分）`);
+      toast.success(
+        `${data.employee.name} さんの退勤を記録しました（勤務 ${hours}時間${mins}分）`
+      );
       setConfirmed(true);
       setTimeout(() => resetAll(), 2500);
     },
@@ -58,81 +210,25 @@ export default function AttendancePage() {
     setScanResult(null);
     setBreakMinutes(60);
     setManualCode("");
-    setScannerReady(false);
   }, []);
-
-  const stopScanner = useCallback(async () => {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-      } catch (_) {}
-      scannerRef.current = null;
-    }
-    setScannerReady(false);
-  }, []);
-
-  // スキャナーの起動（DOMが準備できてから）
-  useEffect(() => {
-    if (mode !== "scanner") {
-      stopScanner();
-      return;
-    }
-
-    let cancelled = false;
-
-    const startScanner = async () => {
-      // DOMが確実に存在するまで少し待つ
-      await new Promise((r) => setTimeout(r, 300));
-      if (cancelled) return;
-
-      const el = document.getElementById(scannerDivId);
-      if (!el) {
-        toast.error("スキャナーの起動に失敗しました");
-        setMode("select");
-        return;
-      }
-
-      try {
-        const { Html5Qrcode } = await import("html5-qrcode");
-        const scanner = new Html5Qrcode(scannerDivId);
-        scannerRef.current = scanner;
-
-        await scanner.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 240, height: 240 } },
-          (decodedText: string) => {
-            if (cancelled) return;
-            stopScanner();
-            setScanResult({ employeeCode: decodedText, attendType });
-            setMode("confirm");
-          },
-          () => {}
-        );
-        if (!cancelled) setScannerReady(true);
-      } catch (err: any) {
-        if (cancelled) return;
-        console.error("QR scanner error:", err);
-        if (err?.message?.includes("Permission")) {
-          toast.error("カメラのアクセスが拒否されました。手動入力をお使いください。");
-        } else {
-          toast.error("カメラの起動に失敗しました。手動入力をお使いください。");
-        }
-        setMode("manual");
-      }
-    };
-
-    startScanner();
-
-    return () => {
-      cancelled = true;
-      stopScanner();
-    };
-  }, [mode, attendType, stopScanner]);
 
   const handleSelectMode = (type: AttendType) => {
     setAttendType(type);
     setMode("scanner");
   };
+
+  const handleQrDetected = useCallback(
+    (code: string) => {
+      setScanResult({ employeeCode: code, attendType });
+      setMode("confirm");
+    },
+    [attendType]
+  );
+
+  const handleQrError = useCallback((msg: string) => {
+    toast.error(msg);
+    setMode("manual");
+  }, []);
 
   const handleManualSubmit = () => {
     if (!manualCode.trim()) return;
@@ -144,9 +240,17 @@ export default function AttendancePage() {
     if (!scanResult) return;
     const now = new Date();
     if (scanResult.attendType === "checkin") {
-      checkIn.mutate({ employeeCode: scanResult.employeeCode, checkIn: now, breakMinutes });
+      checkIn.mutate({
+        employeeCode: scanResult.employeeCode,
+        checkIn: now,
+        breakMinutes,
+      });
     } else {
-      checkOut.mutate({ employeeCode: scanResult.employeeCode, checkOut: now, breakMinutes });
+      checkOut.mutate({
+        employeeCode: scanResult.employeeCode,
+        checkOut: now,
+        breakMinutes,
+      });
     }
   };
 
@@ -156,7 +260,9 @@ export default function AttendancePage() {
       <div className="flex flex-col items-center justify-center min-h-[60vh] px-6">
         <CheckCircle2 className="w-20 h-20 text-green-500 mx-auto mb-4 animate-bounce" />
         <h2 className="text-xl font-bold text-foreground mb-2">
-          {scanResult?.attendType === "checkin" ? "出勤を記録しました" : "退勤を記録しました"}
+          {scanResult?.attendType === "checkin"
+            ? "出勤を記録しました"
+            : "退勤を記録しました"}
         </h2>
         <p className="text-muted-foreground text-sm">
           {getEmployee.data?.name ?? scanResult?.employeeCode}
@@ -170,36 +276,35 @@ export default function AttendancePage() {
     return (
       <div className="px-4 py-6 space-y-4">
         <div className="text-center">
-          <div className={cn(
-            "w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-2",
-            attendType === "checkin" ? "bg-blue-100" : "bg-orange-100"
-          )}>
-            {attendType === "checkin"
-              ? <AlarmClock className="w-6 h-6 text-blue-600" />
-              : <LogOut className="w-6 h-6 text-orange-600" />
-            }
+          <div
+            className={cn(
+              "w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-2",
+              attendType === "checkin" ? "bg-blue-100" : "bg-orange-100"
+            )}
+          >
+            {attendType === "checkin" ? (
+              <AlarmClock className="w-6 h-6 text-blue-600" />
+            ) : (
+              <LogOut className="w-6 h-6 text-orange-600" />
+            )}
           </div>
           <h2 className="text-lg font-bold text-foreground">
             {attendType === "checkin" ? "出勤" : "退勤"} — QRコードをスキャン
           </h2>
-          <p className="text-sm text-muted-foreground">従業員のQRコードをカメラに向けてください</p>
+          <p className="text-sm text-muted-foreground">
+            従業員のQRコードをカメラに向けてください
+          </p>
         </div>
 
-        {/* スキャナー領域 */}
-        <div
-          id={scannerDivId}
-          className="rounded-xl overflow-hidden border-2 border-dashed border-border bg-muted min-h-[260px] flex items-center justify-center"
-        >
-          {!scannerReady && (
-            <div className="text-center text-muted-foreground text-sm p-4">
-              <Camera className="w-8 h-8 mx-auto mb-2 animate-pulse" />
-              カメラを起動中...
-            </div>
-          )}
-        </div>
+        {/* QRスキャナー（独立コンポーネント） */}
+        <QrScanner onDetected={handleQrDetected} onError={handleQrError} />
 
         <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={() => setMode("manual")}>
+          <Button
+            variant="outline"
+            className="flex-1"
+            onClick={() => setMode("manual")}
+          >
             <Keyboard className="w-4 h-4 mr-2" />
             手動入力
           </Button>
@@ -217,14 +322,17 @@ export default function AttendancePage() {
     return (
       <div className="px-4 py-6 space-y-4">
         <div className="text-center">
-          <div className={cn(
-            "w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-2",
-            attendType === "checkin" ? "bg-blue-100" : "bg-orange-100"
-          )}>
-            {attendType === "checkin"
-              ? <AlarmClock className="w-6 h-6 text-blue-600" />
-              : <LogOut className="w-6 h-6 text-orange-600" />
-            }
+          <div
+            className={cn(
+              "w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-2",
+              attendType === "checkin" ? "bg-blue-100" : "bg-orange-100"
+            )}
+          >
+            {attendType === "checkin" ? (
+              <AlarmClock className="w-6 h-6 text-blue-600" />
+            ) : (
+              <LogOut className="w-6 h-6 text-orange-600" />
+            )}
           </div>
           <h2 className="text-lg font-bold text-foreground">
             {attendType === "checkin" ? "出勤" : "退勤"} — 社員コードを入力
@@ -243,10 +351,17 @@ export default function AttendancePage() {
         </div>
 
         <div className="flex gap-2">
-          <Button className="flex-1" onClick={handleManualSubmit} disabled={!manualCode.trim()}>
+          <Button
+            className="flex-1"
+            onClick={handleManualSubmit}
+            disabled={!manualCode.trim()}
+          >
             確認へ進む
           </Button>
-          <Button variant="outline" onClick={() => setMode("scanner")}>
+          <Button
+            variant="outline"
+            onClick={() => setMode("scanner")}
+          >
             <Camera className="w-4 h-4 mr-1" />
             QRに戻る
           </Button>
@@ -267,14 +382,17 @@ export default function AttendancePage() {
     return (
       <div className="px-4 py-6 space-y-5">
         <div className="text-center">
-          <div className={cn(
-            "w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3",
-            scanResult.attendType === "checkin" ? "bg-blue-100" : "bg-orange-100"
-          )}>
-            {scanResult.attendType === "checkin"
-              ? <AlarmClock className="w-8 h-8 text-blue-600" />
-              : <LogOut className="w-8 h-8 text-orange-600" />
-            }
+          <div
+            className={cn(
+              "w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3",
+              scanResult.attendType === "checkin" ? "bg-blue-100" : "bg-orange-100"
+            )}
+          >
+            {scanResult.attendType === "checkin" ? (
+              <AlarmClock className="w-8 h-8 text-blue-600" />
+            ) : (
+              <LogOut className="w-8 h-8 text-orange-600" />
+            )}
           </div>
           <h2 className="text-xl font-bold text-foreground">
             {scanResult.attendType === "checkin" ? "出勤登録" : "退勤登録"}
@@ -286,20 +404,26 @@ export default function AttendancePage() {
           <div className="flex justify-between items-center">
             <span className="text-sm text-muted-foreground">従業員</span>
             <span className="font-semibold text-foreground">
-              {getEmployee.isLoading
-                ? "読み込み中..."
-                : employee
-                ? employee.name
-                : <span className="text-destructive text-sm">社員コード: {scanResult.employeeCode}（未登録）</span>
-              }
+              {getEmployee.isLoading ? (
+                "読み込み中..."
+              ) : employee ? (
+                employee.name
+              ) : (
+                <span className="text-destructive text-sm">
+                  社員コード: {scanResult.employeeCode}（未登録）
+                </span>
+              )}
             </span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-muted-foreground">日時</span>
             <span className="font-medium text-foreground text-sm">
               {new Date().toLocaleString("ja-JP", {
-                year: "numeric", month: "2-digit", day: "2-digit",
-                hour: "2-digit", minute: "2-digit"
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
               })}
             </span>
           </div>
@@ -316,7 +440,7 @@ export default function AttendancePage() {
             min={0}
             max={120}
             step={5}
-            onValueChange={([v]) => setBreakMinutes(v)}
+            onValueChange={(v) => setBreakMinutes(v[0])}
             className="w-full"
           />
           <div className="flex justify-between text-xs text-muted-foreground">
@@ -337,8 +461,7 @@ export default function AttendancePage() {
               ? "記録中..."
               : scanResult.attendType === "checkin"
               ? "出勤を記録する"
-              : "退勤を記録する"
-            }
+              : "退勤を記録する"}
           </Button>
           <Button variant="outline" className="w-full h-12" onClick={resetAll}>
             キャンセル
@@ -354,11 +477,17 @@ export default function AttendancePage() {
       <div className="text-center mb-8">
         <p className="text-sm text-muted-foreground">
           {new Date().toLocaleDateString("ja-JP", {
-            year: "numeric", month: "long", day: "numeric", weekday: "long"
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+            weekday: "long",
           })}
         </p>
         <p className="text-3xl font-bold text-foreground mt-1 tabular-nums">
-          {new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}
+          {new Date().toLocaleTimeString("ja-JP", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
         </p>
       </div>
 

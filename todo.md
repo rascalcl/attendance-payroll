@@ -51,3 +51,6 @@
 - [x] ユーザー管理タブ追加（管理者がロールを変更できる機能）
 - [x] PageHeaderにログアウトボタン追加
 - [x] ロール表示をカラーバッジで見やすく改善
+
+## バグ修正（v1.2）
+- [x] QRスキャン時のReact removeChildエラーを修正（html5-qrcodeをjsQR+getUserMediaネイティブ実装に置き換え）
