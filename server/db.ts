@@ -191,6 +191,55 @@ export async function deleteAttendanceRecord(id: number) {
   await db.delete(attendanceRecords).where(eq(attendanceRecords.id, id));
 }
 
+/**
+ * 当日の未クローズ出勤記録（checkOutがnull）を取得する
+ */
+export async function getOpenAttendanceRecord(employeeId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const today = new Date();
+  const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0);
+  const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
+  const result = await db
+    .select()
+    .from(attendanceRecords)
+    .where(
+      and(
+        eq(attendanceRecords.employeeId, employeeId),
+        gte(attendanceRecords.checkIn, startOfDay),
+        lte(attendanceRecords.checkIn, endOfDay),
+        sql`${attendanceRecords.checkOut} IS NULL`
+      )
+    )
+    .orderBy(desc(attendanceRecords.checkIn))
+    .limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+/**
+ * 当日の出勤記録（checkOutの有無に関わらず）が存在するか確認する
+ */
+export async function getTodayAttendanceRecord(employeeId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const today = new Date();
+  const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0);
+  const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
+  const result = await db
+    .select()
+    .from(attendanceRecords)
+    .where(
+      and(
+        eq(attendanceRecords.employeeId, employeeId),
+        gte(attendanceRecords.checkIn, startOfDay),
+        lte(attendanceRecords.checkIn, endOfDay)
+      )
+    )
+    .orderBy(desc(attendanceRecords.checkIn))
+    .limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
 export async function getAttendanceCountByEmployee() {
   const db = await getDb();
   if (!db) return [];
@@ -334,8 +383,17 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
   if (!emp) return null;
 
   const [year, month] = yearMonth.split("-").map(Number);
-  const start = new Date(year, month - 1, 1);
-  const end = new Date(year, month, 0, 23, 59, 59);
+
+  const settings = await getPayrollSettings();
+  const overtimeThreshold = settings?.overtimeThresholdMinutes ?? 480;
+  const closingDay = settings?.closingDay ?? 25;
+
+  // 締日に基づく集計期間を計算
+  // 例：2026-02で締日=25の場合、前月（26日）〜当月（25日）
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevYear = month === 1 ? year - 1 : year;
+  const start = new Date(prevYear, prevMonth - 1, closingDay + 1, 0, 0, 0);
+  const end = new Date(year, month - 1, closingDay, 23, 59, 59);
 
   const records = await db
     .select()
@@ -347,9 +405,6 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
         lte(attendanceRecords.checkIn, end)
       )
     );
-
-  const settings = await getPayrollSettings();
-  const overtimeThreshold = settings?.overtimeThresholdMinutes ?? 480;
 
   let workDays = 0;
   let normalWorkMinutes = 0;

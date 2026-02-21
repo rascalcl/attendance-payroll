@@ -183,7 +183,12 @@ export default function AttendancePage() {
       setConfirmed(true);
       setTimeout(() => resetAll(), 2500);
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => {
+      // CONFLICTエラー（二重出勤など）はトーストで表示し、選択画面に戻る
+      toast.error(err.message, { duration: 5000 });
+      setMode("select");
+      setScanResult(null);
+    },
   });
 
   const checkOut = trpc.attendance.checkOut.useMutation({
@@ -196,7 +201,12 @@ export default function AttendancePage() {
       setConfirmed(true);
       setTimeout(() => resetAll(), 2500);
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => {
+      // NOT_FOUNDエラー（出勤記録なしに退勤など）はトーストで表示し、選択画面に戻る
+      toast.error(err.message, { duration: 5000 });
+      setMode("select");
+      setScanResult(null);
+    },
   });
 
   const getEmployee = trpc.employees.getByCode.useQuery(

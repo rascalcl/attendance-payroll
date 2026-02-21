@@ -1,5 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import { AlarmClock, BarChart3, FileText, List, Users } from "lucide-react";
+import { AlarmClock, BarChart3, FileText, List, Settings, Users } from "lucide-react";
 import { useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +40,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "給与明細",
     icon: <FileText className="w-5 h-5" />,
     roles: ["admin", "accounting", "employee", "user"],
+  },
+  {
+    path: "/settings",
+    label: "設定",
+    icon: <Settings className="w-5 h-5" />,
+    roles: ["admin"],
   },
 ];
 

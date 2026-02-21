@@ -19,6 +19,8 @@ import {
   getEmployeeById,
   getEmployeeByUserId,
   getMonthlyPayrollSummary,
+  getOpenAttendanceRecord,
+  getTodayAttendanceRecord,
   getPayrollRecords,
   getPayrollSettings,
   updateAttendanceRecord,
@@ -214,6 +216,25 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         const employee = await getEmployeeByCode(input.employeeCode);
         if (!employee) throw new TRPCError({ code: "NOT_FOUND", message: "従業員が見つかりません" });
+
+        // バリデーション：当日に既に出勤記録（未退勤）がある場合はエラー
+        const existingOpen = await getOpenAttendanceRecord(employee.id);
+        if (existingOpen) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `${employee.name} は既に出勤中です。先に退勤を打刻してください。`,
+          });
+        }
+
+        // バリデーション：当日に既に退勤済みの記録がある場合もエラー
+        const todayRecord = await getTodayAttendanceRecord(employee.id);
+        if (todayRecord && todayRecord.checkOut !== null) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `${employee.name} は本日既に退勤済みです。二重出勤はできません。`,
+          });
+        }
+
         await createAttendanceRecord({
           employeeId: employee.id,
           checkIn: input.checkIn,
@@ -235,16 +256,20 @@ export const appRouter = router({
         const employee = await getEmployeeByCode(input.employeeCode);
         if (!employee) throw new TRPCError({ code: "NOT_FOUND", message: "従業員が見つかりません" });
 
-        // 最新の出勤記録（退勤未記録）を取得
-        const records = await getAttendanceRecords(employee.id);
-        const openRecord = records.find((r) => r.record.checkOut === null || r.record.checkOut === undefined);
-        if (!openRecord) throw new TRPCError({ code: "NOT_FOUND", message: "出勤記録が見つかりません" });
+        // バリデーション：未クローズの出勤記録がない場合はエラー
+        const openRecord = await getOpenAttendanceRecord(employee.id);
+        if (!openRecord) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: `${employee.name} の出勤記録が見つかりません。先に出勤を打刻してください。`,
+          });
+        }
 
-        const checkIn = openRecord.record.checkIn;
+        const checkIn = openRecord.checkIn;
         const totalMinutes = (input.checkOut.getTime() - checkIn.getTime()) / 60000 - input.breakMinutes;
         const workMinutes = Math.max(0, Math.round(totalMinutes));
 
-        await updateAttendanceRecord(openRecord.record.id, {
+        await updateAttendanceRecord(openRecord.id, {
           checkOut: input.checkOut,
           breakMinutes: input.breakMinutes,
           workMinutes,

@@ -2,7 +2,10 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { toast } from "sonner";
+import { Download } from "lucide-react";
 
 function formatYen(n: number | string | null | undefined) {
   return `¥${Number(n ?? 0).toLocaleString()}`;
@@ -27,9 +30,112 @@ function getYearMonthOptions() {
   return options;
 }
 
+async function generatePayslipPdf(record: any, employee: any, yearMonth: string) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+
+  // フォント設定（日本語対応のためBase64埋め込みは省略し、英語で出力）
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 20;
+  let y = 20;
+
+  // タイトル
+  doc.setFontSize(18);
+  doc.setFont("helvetica", "bold");
+  doc.text("PAYSLIP", pageWidth / 2, y, { align: "center" });
+  y += 8;
+
+  doc.setFontSize(12);
+  doc.setFont("helvetica", "normal");
+  const ymLabel = yearMonth.replace("-", "/");
+  doc.text(`${ymLabel} - ${employee?.name ?? "Employee"}`, pageWidth / 2, y, { align: "center" });
+  y += 12;
+
+  // 区切り線
+  doc.setLineWidth(0.5);
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 8;
+
+  const addRow = (label: string, value: string, bold = false) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(10);
+    doc.text(label, margin, y);
+    doc.text(value, pageWidth - margin, y, { align: "right" });
+    y += 6;
+  };
+
+  const addSection = (title: string) => {
+    y += 2;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(100, 100, 100);
+    doc.text(title.toUpperCase(), margin, y);
+    doc.setTextColor(0, 0, 0);
+    y += 5;
+  };
+
+  // 勤怠情報
+  addSection("Attendance");
+  addRow("Work Days", `${record.workDays ?? 0} days`);
+  addRow("Regular Hours", formatMinutes(record.normalWorkMinutes));
+  addRow("Overtime Hours", formatMinutes(record.overtimeMinutes));
+
+  y += 2;
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 6;
+
+  // 支給
+  addSection("Earnings");
+  addRow("Hourly Wage", formatYen(record.hourlyWage));
+  addRow("Regular Pay", formatYen(record.normalWage));
+  addRow("Overtime Pay", formatYen(record.overtimeWage));
+  addRow("Transportation", formatYen(record.transportationFee));
+  addRow("Adjustment", formatYen(record.adjustmentAmount));
+  y += 1;
+  addRow("Gross Pay", formatYen(record.grossWage), true);
+
+  y += 2;
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 6;
+
+  // 控除
+  addSection("Deductions");
+  addRow("Resident Tax", formatYen(record.residentTax));
+  addRow("Withholding Tax", formatYen(record.withholdingTax));
+  addRow("Employment Insurance", formatYen(record.employmentInsurance));
+  addRow("Health Insurance", formatYen(record.healthInsurance));
+  addRow("Pension Insurance", formatYen(record.pensionInsurance));
+  addRow("Income Tax", formatYen(record.incomeTax));
+  addRow("Refund", formatYen(record.refund));
+  addRow("Year-end Adj.", formatYen(record.yearEndAdjustment));
+  y += 1;
+  addRow("Total Deductions", `-${formatYen(record.totalDeduction)}`, true);
+
+  y += 4;
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 8;
+
+  // 差引支給額
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.text("NET PAY", margin, y);
+  doc.text(formatYen(record.netWage), pageWidth - margin, y, { align: "right" });
+
+  // フッター
+  y = doc.internal.pageSize.getHeight() - 15;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(150, 150, 150);
+  doc.text(`Generated: ${new Date().toLocaleDateString("ja-JP")}`, pageWidth / 2, y, { align: "center" });
+
+  const filename = `payslip_${employee?.name ?? "employee"}_${yearMonth}.pdf`;
+  doc.save(filename);
+}
+
 export default function PayslipPage() {
   const { user } = useAuth();
   const isAdminOrAccounting = user?.role === "admin" || user?.role === "accounting";
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const now = new Date();
   const defaultYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -69,6 +175,20 @@ export default function PayslipPage() {
   }
 
   const isLoading = isAdminOrAccounting ? adminPayslip.isLoading : myPayslip.isLoading;
+
+  const handleDownloadPdf = async () => {
+    if (!displayRecord || !displayEmployee) return;
+    setIsGeneratingPdf(true);
+    try {
+      await generatePayslipPdf(displayRecord, displayEmployee, yearMonth);
+      toast.success("PDFをダウンロードしました");
+    } catch (err) {
+      console.error("PDF generation error:", err);
+      toast.error("PDF生成に失敗しました");
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
 
   return (
     <div className="px-4 py-4 space-y-4">
@@ -204,6 +324,17 @@ export default function PayslipPage() {
                 <span className="text-2xl font-bold text-primary">{formatYen(displayRecord.netWage)}</span>
               </div>
             </div>
+
+            {/* PDFダウンロードボタン */}
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={handleDownloadPdf}
+              disabled={isGeneratingPdf}
+            >
+              <Download className="w-4 h-4 mr-2" />
+              {isGeneratingPdf ? "PDF生成中..." : "給与明細をPDFでダウンロード"}
+            </Button>
           </div>
         </div>
       )}

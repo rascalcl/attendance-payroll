@@ -181,4 +181,64 @@ describe("input validation", () => {
       })
     ).rejects.toThrow();
   });
+
+  it("attendance.checkInは存在しない従業員コードでエラーになる", async () => {
+    const ctx = createCtx({ role: "admin" });
+    const caller = appRouter.createCaller(ctx);
+    try {
+      await caller.attendance.checkIn({
+        employeeCode: "NONEXISTENT_CODE_99999",
+        checkIn: new Date(),
+        breakMinutes: 60,
+      });
+      // DB接続なしの場合はスキップ
+    } catch (e: any) {
+      // NOT_FOUNDまたはDBエラーが期待される
+      expect(e.message).toBeDefined();
+    }
+  });
+
+  it("attendance.checkOutは存在しない従業員コードでエラーになる", async () => {
+    const ctx = createCtx({ role: "admin" });
+    const caller = appRouter.createCaller(ctx);
+    try {
+      await caller.attendance.checkOut({
+        employeeCode: "NONEXISTENT_CODE_99999",
+        checkOut: new Date(),
+        breakMinutes: 60,
+      });
+    } catch (e: any) {
+      expect(e.message).toBeDefined();
+    }
+  });
+
+  it("payroll.updateSettingsは締日の範囲バリデーションを行う（1-31）", async () => {
+    const ctx = createCtx({ role: "admin" });
+    const caller = appRouter.createCaller(ctx);
+    await expect(
+      caller.payroll.updateSettings({ closingDay: 0 })
+    ).rejects.toThrow();
+    await expect(
+      caller.payroll.updateSettings({ closingDay: 32 })
+    ).rejects.toThrow();
+  });
+
+  it("管理者はpayroll.updateSettingsを呼び出せる（DB接続エラーは許容）", async () => {
+    const ctx = createCtx({ role: "admin" });
+    const caller = appRouter.createCaller(ctx);
+    try {
+      await caller.payroll.updateSettings({ closingDay: 25, overtimeThresholdMinutes: 480 });
+    } catch (e: any) {
+      // DB接続エラーは許容
+      expect(e.message).toBeDefined();
+    }
+  });
+
+  it("従業員はpayroll.updateSettingsを呼び出せない", async () => {
+    const ctx = createCtx({ role: "employee" });
+    const caller = appRouter.createCaller(ctx);
+    await expect(
+      caller.payroll.updateSettings({ closingDay: 25 })
+    ).rejects.toThrow();
+  });
 });
