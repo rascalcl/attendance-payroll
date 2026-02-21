@@ -4,11 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "sonner";
-import { AlarmClock, LogOut, Camera, X, CheckCircle2, Keyboard } from "lucide-react";
+import { AlarmClock, LogOut, Camera, X, CheckCircle2, Keyboard, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Mode = "select" | "scanner" | "manual" | "confirm";
+type Mode = "select" | "scanner" | "manual" | "confirm" | "error";
 type AttendType = "checkin" | "checkout";
 
 interface ScanResult {
@@ -16,7 +15,25 @@ interface ScanResult {
   attendType: AttendType;
 }
 
-// QRスキャナーコンポーネント（Reactのツリー外でDOMを管理しない純粋なcanvas実装）
+// ─── カメラストリームのモジュールレベルキャッシュ ────────────────────────────────
+// コンポーネントのマウント/アンマウントをまたいでストリームを保持し、
+// 毎回カメラ許可ダイアログが出ないようにする
+let cachedStream: MediaStream | null = null;
+
+async function getCachedStream(): Promise<MediaStream> {
+  // キャッシュ済みストリームが有効なら再利用
+  if (cachedStream && cachedStream.active) {
+    return cachedStream;
+  }
+  // 新規取得
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: "environment" },
+  });
+  cachedStream = stream;
+  return stream;
+}
+
+// ─── QRスキャナーコンポーネント ──────────────────────────────────────────────
 function QrScanner({
   onDetected,
   onError,
@@ -26,10 +43,8 @@ function QrScanner({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const detectedRef = useRef(false);
-  // BarcodeDetectorは1回だけ生成してキャッシュ
   const barcodeDetectorRef = useRef<any>(null);
   const useJsQrRef = useRef(false);
 
@@ -54,7 +69,6 @@ function QrScanner({
       if (cancelled || detectedRef.current) return;
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      // videoが準備できるまで待つ（width>0 かつ readyState>=3）
       if (!video || !canvas || video.readyState < 3 || video.videoWidth === 0) {
         if (!cancelled) rafRef.current = requestAnimationFrame(scanLoop);
         return;
@@ -69,7 +83,6 @@ function QrScanner({
 
       try {
         if (barcodeDetectorRef.current) {
-          // BarcodeDetector API（Chrome/Android対応）
           const barcodes = await barcodeDetectorRef.current.detect(canvas);
           if (cancelled || detectedRef.current) return;
           if (barcodes.length > 0) {
@@ -78,7 +91,6 @@ function QrScanner({
             return;
           }
         } else {
-          // フォールバック: jsQR
           const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const jsQR = (await import("jsqr")).default;
           if (cancelled || detectedRef.current) return;
@@ -100,14 +112,9 @@ function QrScanner({
 
     const startCamera = async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
+        // キャッシュ済みストリームを再利用（毎回許可ダイアログを出さない）
+        const stream = await getCachedStream();
+        if (cancelled) return; // キャンセル済みなら停止しない（他で使われている可能性）
         const video = videoRef.current;
         if (video) {
           video.srcObject = stream;
@@ -133,17 +140,20 @@ function QrScanner({
 
     return () => {
       cancelled = true;
-      detectedRef.current = true; // ループ停止フラグ
+      detectedRef.current = true;
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
+      // ストリーム自体はキャッシュするので停止しない
+      // video要素のsrcObjectだけ切り離す
+      const video = videoRef.current;
+      if (video) {
+        video.pause();
+        video.srcObject = null;
       }
     };
-  }, []); // マウント時のみ実行
+  }, []);
 
   return (
     <div className="relative rounded-xl overflow-hidden bg-black" style={{ aspectRatio: "4/3" }}>
@@ -156,7 +166,7 @@ function QrScanner({
       />
       {/* QRコード照準枠 */}
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <div className="w-48 h-48 border-2 border-white rounded-lg opacity-80">
+        <div className="w-48 h-48 border-2 border-white rounded-lg opacity-80 relative">
           <div className="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-white rounded-tl-lg" />
           <div className="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-white rounded-tr-lg" />
           <div className="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-white rounded-bl-lg" />
@@ -176,18 +186,19 @@ export default function AttendancePage() {
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [manualCode, setManualCode] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [confirmedName, setConfirmedName] = useState("");
 
+  // QRスキャン直後にAPIを呼び出し、エラーなら即エラー画面へ
   const checkIn = trpc.attendance.checkIn.useMutation({
     onSuccess: (data) => {
-      toast.success(`${data.employee.name} さんの出勤を記録しました`);
+      setConfirmedName(data.employee.name);
       setConfirmed(true);
       setTimeout(() => resetAll(), 2500);
     },
     onError: (err) => {
-      // CONFLICTエラー（二重出勤など）はトーストで表示し、選択画面に戻る
-      toast.error(err.message, { duration: 5000 });
-      setMode("select");
-      setScanResult(null);
+      setErrorMessage(err.message);
+      setMode("error");
     },
   });
 
@@ -195,23 +206,19 @@ export default function AttendancePage() {
     onSuccess: (data) => {
       const hours = Math.floor((data.workMinutes ?? 0) / 60);
       const mins = (data.workMinutes ?? 0) % 60;
-      toast.success(
-        `${data.employee.name} さんの退勤を記録しました（勤務 ${hours}時間${mins}分）`
-      );
+      setConfirmedName(`${data.employee.name}（勤務 ${hours}時間${mins}分）`);
       setConfirmed(true);
       setTimeout(() => resetAll(), 2500);
     },
     onError: (err) => {
-      // NOT_FOUNDエラー（出勤記録なしに退勤など）はトーストで表示し、選択画面に戻る
-      toast.error(err.message, { duration: 5000 });
-      setMode("select");
-      setScanResult(null);
+      setErrorMessage(err.message);
+      setMode("error");
     },
   });
 
   const getEmployee = trpc.employees.getByCode.useQuery(
     { code: scanResult?.employeeCode ?? "" },
-    { enabled: !!scanResult?.employeeCode }
+    { enabled: !!scanResult?.employeeCode && mode === "confirm" }
   );
 
   const resetAll = useCallback(() => {
@@ -220,6 +227,8 @@ export default function AttendancePage() {
     setScanResult(null);
     setBreakMinutes(60);
     setManualCode("");
+    setErrorMessage("");
+    setConfirmedName("");
   }, []);
 
   const handleSelectMode = (type: AttendType) => {
@@ -227,6 +236,7 @@ export default function AttendancePage() {
     setMode("scanner");
   };
 
+  // QRスキャン検出時：確認画面へ進む
   const handleQrDetected = useCallback(
     (code: string) => {
       setScanResult({ employeeCode: code, attendType });
@@ -236,8 +246,8 @@ export default function AttendancePage() {
   );
 
   const handleQrError = useCallback((msg: string) => {
-    toast.error(msg);
-    setMode("manual");
+    setErrorMessage(msg);
+    setMode("error");
   }, []);
 
   const handleManualSubmit = () => {
@@ -274,9 +284,41 @@ export default function AttendancePage() {
             ? "出勤を記録しました"
             : "退勤を記録しました"}
         </h2>
-        <p className="text-muted-foreground text-sm">
-          {getEmployee.data?.name ?? scanResult?.employeeCode}
-        </p>
+        <p className="text-muted-foreground text-sm">{confirmedName}</p>
+      </div>
+    );
+  }
+
+  // ─── エラー画面 ──────────────────────────────────────────────────────────────
+  if (mode === "error") {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] px-6 space-y-6">
+        <div className="w-20 h-20 rounded-full bg-red-100 flex items-center justify-center">
+          <AlertCircle className="w-10 h-10 text-red-500" />
+        </div>
+        <div className="text-center space-y-2">
+          <h2 className="text-xl font-bold text-foreground">打刻エラー</h2>
+          <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
+            {errorMessage || "打刻に失敗しました。もう一度お試しください。"}
+          </p>
+        </div>
+        <div className="w-full max-w-xs space-y-3">
+          <Button
+            className="w-full h-12"
+            onClick={() => {
+              setErrorMessage("");
+              setMode("scanner");
+              setScanResult(null);
+            }}
+          >
+            <Camera className="w-4 h-4 mr-2" />
+            もう一度スキャンする
+          </Button>
+          <Button variant="outline" className="w-full h-12" onClick={resetAll}>
+            <X className="w-4 h-4 mr-2" />
+            最初に戻る
+          </Button>
+        </div>
       </div>
     );
   }
@@ -306,7 +348,6 @@ export default function AttendancePage() {
           </p>
         </div>
 
-        {/* QRスキャナー（独立コンポーネント） */}
         <QrScanner onDetected={handleQrDetected} onError={handleQrError} />
 
         <div className="flex gap-2">
