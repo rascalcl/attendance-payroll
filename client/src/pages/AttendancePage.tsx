@@ -4,24 +4,34 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AlarmClock, LogOut, Camera, X, CheckCircle2, Keyboard, AlertCircle, Loader2 } from "lucide-react";
+import {
+  AlarmClock, LogOut, Camera, X, CheckCircle2,
+  Keyboard, AlertCircle, Loader2,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // ─── フロー定義 ───────────────────────────────────────────────────────────────
-// 出勤: select → scanner → processing → done / error
-// 退勤: select → scanner → checkout_confirm（スライダー） → processing → done / error
-// 手動: select → manual → [出勤: processing] / [退勤: checkout_confirm] → processing → done / error
+// 出勤: select → scanner → processing（即checkIn） → done / error
+// 退勤: select → scanner → validating（validateCheckout） → checkout_confirm（スライダー）→ processing（checkOut）→ done / error
+// 手動: select → manual → [出勤: processing] / [退勤: validating] → ...
 
-type Mode = "select" | "scanner" | "manual" | "checkout_confirm" | "processing" | "done" | "error";
+type Mode =
+  | "select"
+  | "scanner"
+  | "manual"
+  | "validating"       // 退勤バリデーション中（スピナー）
+  | "checkout_confirm" // 退勤確認（スライダー）
+  | "processing"       // API呼び出し中（スピナー）
+  | "done"
+  | "error";
+
 type AttendType = "checkin" | "checkout";
 
 // ─── カメラストリームのモジュールレベルキャッシュ ────────────────────────────────
 let cachedStream: MediaStream | null = null;
 
 async function getCachedStream(): Promise<MediaStream> {
-  if (cachedStream && cachedStream.active) {
-    return cachedStream;
-  }
+  if (cachedStream && cachedStream.active) return cachedStream;
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: "environment" },
   });
@@ -164,6 +174,28 @@ export default function AttendancePage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [doneMessage, setDoneMessage] = useState("");
   const [doneType, setDoneType] = useState<AttendType>("checkin");
+  const [checkoutEmployeeName, setCheckoutEmployeeName] = useState("");
+
+  // 退勤バリデーション（スキャン直後に呼ぶ）
+  const validateCheckout = trpc.attendance.validateCheckout.useQuery(
+    { employeeCode },
+    {
+      enabled: mode === "validating" && !!employeeCode,
+      retry: false,
+    }
+  );
+
+  // バリデーション結果を監視してモード遷移
+  useEffect(() => {
+    if (mode !== "validating") return;
+    if (validateCheckout.isSuccess && validateCheckout.data) {
+      setCheckoutEmployeeName(validateCheckout.data.employee.name);
+      setMode("checkout_confirm");
+    } else if (validateCheckout.isError) {
+      setErrorMessage(validateCheckout.error.message);
+      setMode("error");
+    }
+  }, [mode, validateCheckout.isSuccess, validateCheckout.isError, validateCheckout.data, validateCheckout.error]);
 
   const checkIn = trpc.attendance.checkIn.useMutation({
     onSuccess: (data) => {
@@ -200,9 +232,10 @@ export default function AttendancePage() {
     setBreakMinutes(60);
     setErrorMessage("");
     setDoneMessage("");
+    setCheckoutEmployeeName("");
   }, []);
 
-  // QRスキャン検出時の処理
+  // QRスキャン検出時
   const handleQrDetected = useCallback(
     (code: string) => {
       setEmployeeCode(code);
@@ -211,8 +244,8 @@ export default function AttendancePage() {
         setMode("processing");
         checkIn.mutate({ employeeCode: code, checkIn: new Date(), breakMinutes: 0 });
       } else {
-        // 退勤：スライダー画面へ
-        setMode("checkout_confirm");
+        // 退勤：まずバリデーション
+        setMode("validating");
       }
     },
     [attendType]
@@ -238,16 +271,18 @@ export default function AttendancePage() {
       setMode("processing");
       checkIn.mutate({ employeeCode: code, checkIn: new Date(), breakMinutes: 0 });
     } else {
-      setMode("checkout_confirm");
+      setMode("validating");
     }
   };
 
-  // ─── 処理中画面 ──────────────────────────────────────────────────────────────
-  if (mode === "processing") {
+  // ─── 処理中・バリデーション中画面 ────────────────────────────────────────────
+  if (mode === "processing" || mode === "validating") {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] px-6 space-y-4">
         <Loader2 className="w-16 h-16 text-primary animate-spin" />
-        <p className="text-base font-medium text-foreground">打刻中...</p>
+        <p className="text-base font-medium text-foreground">
+          {mode === "validating" ? "確認中..." : "打刻中..."}
+        </p>
       </div>
     );
   }
@@ -310,6 +345,9 @@ export default function AttendancePage() {
             <LogOut className="w-8 h-8 text-orange-600" />
           </div>
           <h2 className="text-xl font-bold text-foreground">退勤登録</h2>
+          {checkoutEmployeeName && (
+            <p className="text-sm text-muted-foreground mt-1 font-medium">{checkoutEmployeeName}</p>
+          )}
           <p className="text-sm text-muted-foreground mt-1">
             休憩時間を確認してください
           </p>

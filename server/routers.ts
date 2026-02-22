@@ -320,6 +320,24 @@ export const appRouter = router({
     countByEmployee: protectedProcedure.query(async () => {
       return getAttendanceCountByEmployee();
     }),
+
+    // 退勤前バリデーション：未クローズの出勤記録があるか確認
+    validateCheckout: publicProcedure
+      .input(z.object({ employeeCode: z.string() }))
+      .query(async ({ input }) => {
+        const employee = await getEmployeeByCode(input.employeeCode);
+        if (!employee) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "従業員が見つかりません" });
+        }
+        const openRecord = await getOpenAttendanceRecord(employee.id);
+        if (!openRecord) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: `${employee.name} の出勤記録が見つかりません。先に出勤を打刻してください。`,
+          });
+        }
+        return { valid: true, employee, checkIn: openRecord.checkIn };
+      }),
   }),
 
   // ─── Payroll ──────────────────────────────────────────────────────────
