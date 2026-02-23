@@ -345,6 +345,26 @@ export const appRouter = router({
       return statuses;
     }),
 
+    // 従業員自身の本日打刻状況を取得
+    myTodayStatus: protectedProcedure.query(async ({ ctx }) => {
+      const myEmployee = await getEmployeeByUserId(ctx.user.id);
+      if (!myEmployee) return null;
+      const openRecord = await getOpenAttendanceRecord(myEmployee.id);
+      const todayRecord = await getTodayAttendanceRecord(myEmployee.id);
+      let status: "absent" | "working" | "done" = "absent";
+      let checkIn: Date | null = null;
+      let checkOut: Date | null = null;
+      if (openRecord) {
+        status = "working";
+        checkIn = openRecord.checkIn;
+      } else if (todayRecord && todayRecord.checkOut) {
+        status = "done";
+        checkIn = todayRecord.checkIn;
+        checkOut = todayRecord.checkOut;
+      }
+      return { status, checkIn, checkOut, employee: myEmployee };
+    }),
+
     // 退勤前バリデーション：未クローズの出勤記録があるか確認
     validateCheckout: publicProcedure
       .input(z.object({ employeeCode: z.string() }))
@@ -438,7 +458,7 @@ export const appRouter = router({
         const myEmployee = await getEmployeeByUserId(ctx.user.id);
         if (!myEmployee) return null;
         const records = await getPayrollRecords(myEmployee.id, input.yearMonth);
-        return records.length > 0 ? records[0] : null;
+        return { record: records.length > 0 ? records[0] : null, employee: myEmployee };
       }),
   }),
 });

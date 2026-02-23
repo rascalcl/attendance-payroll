@@ -1,12 +1,19 @@
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { useState, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { User, Clock, FileText, Download, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  User, Clock, FileText, Download, ChevronDown, ChevronUp,
+  QrCode, CheckCircle2, LogIn, LogOut, AlertCircle, BarChart3,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import QRCode from "qrcode";
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
+} from "recharts";
 
 // ─── ユーティリティ ───────────────────────────────────────────────────────────
 
@@ -19,6 +26,11 @@ function formatMinutes(m: number | null | undefined) {
   const h = Math.floor(m / 60);
   const min = m % 60;
   return `${h}時間${String(min).padStart(2, "0")}分`;
+}
+
+function formatTime(d: Date | null | undefined) {
+  if (!d) return "-";
+  return new Date(d).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 }
 
 function formatDateTime(d: Date | null | undefined) {
@@ -134,6 +146,206 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
   doc.save(`payslip_${employee?.name ?? "employee"}_${yearMonth}.pdf`);
 }
 
+// ─── QRコードコンポーネント ───────────────────────────────────────────────────
+
+function MyQRCode({ employeeCode, name }: { employeeCode: string; name: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [showQR, setShowQR] = useState(false);
+
+  useEffect(() => {
+    if (showQR && canvasRef.current) {
+      QRCode.toCanvas(canvasRef.current, employeeCode, {
+        width: 240,
+        margin: 2,
+        color: { dark: "#000000", light: "#ffffff" },
+      }).catch(console.error);
+    }
+  }, [showQR, employeeCode]);
+
+  return (
+    <div className="bg-card rounded-xl border border-border overflow-hidden">
+      <button
+        className="w-full flex items-center gap-2 px-4 py-3 text-left"
+        onClick={() => setShowQR(!showQR)}
+      >
+        <QrCode className="w-4 h-4 text-primary" />
+        <h2 className="text-sm font-semibold text-foreground flex-1">マイQRコード</h2>
+        <span className="text-xs text-muted-foreground">{showQR ? "閉じる" : "表示する"}</span>
+        {showQR ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+      </button>
+
+      {showQR && (
+        <div className="border-t border-border px-4 py-5 flex flex-col items-center gap-3">
+          <canvas ref={canvasRef} className="rounded-lg shadow-sm" />
+          <div className="text-center space-y-0.5">
+            <p className="font-semibold text-foreground text-sm">{name}</p>
+            <p className="text-xs text-muted-foreground">社員コード: {employeeCode}</p>
+          </div>
+          <p className="text-xs text-muted-foreground text-center bg-muted rounded-lg px-3 py-2">
+            このQRコードを打刻端末にかざして使用します。スクリーンショットで保存することもできます。
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── 本日の打刻状況コンポーネント ─────────────────────────────────────────────
+
+function TodayStatus() {
+  const todayStatus = trpc.attendance.myTodayStatus.useQuery(undefined, {
+    refetchInterval: 30000,
+  });
+
+  const status = todayStatus.data?.status ?? "absent";
+  const checkIn = todayStatus.data?.checkIn;
+  const checkOut = todayStatus.data?.checkOut;
+
+  const today = new Date().toLocaleDateString("ja-JP", {
+    year: "numeric", month: "long", day: "numeric", weekday: "short",
+  });
+
+  const statusConfig = {
+    absent: {
+      label: "本日未出勤",
+      color: "bg-muted text-muted-foreground",
+      icon: <AlertCircle className="w-5 h-5" />,
+      borderColor: "border-border",
+    },
+    working: {
+      label: "出勤中",
+      color: "bg-green-50 text-green-700",
+      icon: <LogIn className="w-5 h-5 text-green-600" />,
+      borderColor: "border-green-200",
+    },
+    done: {
+      label: "退勤済み",
+      color: "bg-blue-50 text-blue-700",
+      icon: <CheckCircle2 className="w-5 h-5 text-blue-600" />,
+      borderColor: "border-blue-200",
+    },
+  };
+
+  const cfg = statusConfig[status];
+
+  return (
+    <div className={cn("bg-card rounded-xl border p-4 space-y-3", cfg.borderColor)}>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">本日の打刻状況</h2>
+        </div>
+        <span className="text-xs text-muted-foreground">{today}</span>
+      </div>
+
+      <div className={cn("flex items-center gap-3 rounded-lg px-3 py-2.5", cfg.color)}>
+        {cfg.icon}
+        <span className="font-semibold text-sm">{cfg.label}</span>
+      </div>
+
+      {(checkIn || checkOut) && (
+        <div className="grid grid-cols-2 gap-2 text-sm">
+          {checkIn && (
+            <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2">
+              <LogIn className="w-3.5 h-3.5 text-green-600 shrink-0" />
+              <div>
+                <p className="text-xs text-muted-foreground">出勤</p>
+                <p className="font-semibold text-foreground">{formatTime(checkIn)}</p>
+              </div>
+            </div>
+          )}
+          {checkOut && (
+            <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2">
+              <LogOut className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+              <div>
+                <p className="text-xs text-muted-foreground">退勤</p>
+                <p className="font-semibold text-foreground">{formatTime(checkOut)}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── 月次集計グラフコンポーネント ─────────────────────────────────────────────
+
+function MonthlyChart({ records }: { records: any[] }) {
+  const chartData = useMemo(() => {
+    if (!records.length) return [];
+    return records
+      .filter((r: any) => r.workMinutes != null && r.checkIn)
+      .map((r: any) => ({
+        day: new Date(r.checkIn).getDate() + "日",
+        通常: Math.min(r.workMinutes ?? 0, 480),
+        残業: Math.max(0, (r.workMinutes ?? 0) - 480),
+      }))
+      .sort((a, b) => parseInt(a.day) - parseInt(b.day));
+  }, [records]);
+
+  const totalWork = records.reduce((s: number, r: any) => s + (r.workMinutes ?? 0), 0);
+  const totalOvertime = records.reduce((s: number, r: any) => s + Math.max(0, (r.workMinutes ?? 0) - 480), 0);
+  const workDays = records.filter((r: any) => r.workMinutes != null && r.workMinutes > 0).length;
+
+  if (!chartData.length) return null;
+
+  return (
+    <div className="bg-card rounded-xl border border-border overflow-hidden">
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
+        <BarChart3 className="w-4 h-4 text-primary" />
+        <h2 className="text-sm font-semibold text-foreground">月次集計</h2>
+      </div>
+      <div className="p-4 space-y-4">
+        {/* サマリー */}
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="bg-muted/50 rounded-lg p-2">
+            <p className="text-xs text-muted-foreground">出勤日数</p>
+            <p className="text-xl font-bold text-foreground">{workDays}</p>
+            <p className="text-xs text-muted-foreground">日</p>
+          </div>
+          <div className="bg-muted/50 rounded-lg p-2">
+            <p className="text-xs text-muted-foreground">総労働時間</p>
+            <p className="text-base font-bold text-foreground leading-tight mt-0.5">
+              {Math.floor(totalWork / 60)}h{totalWork % 60}m
+            </p>
+          </div>
+          <div className="bg-orange-50 rounded-lg p-2">
+            <p className="text-xs text-orange-600">残業時間</p>
+            <p className="text-base font-bold text-orange-600 leading-tight mt-0.5">
+              {Math.floor(totalOvertime / 60)}h{totalOvertime % 60}m
+            </p>
+          </div>
+        </div>
+
+        {/* バーチャート */}
+        <div className="h-36">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }} barSize={8}>
+              <XAxis dataKey="day" tick={{ fontSize: 9 }} interval="preserveStartEnd" />
+              <YAxis tick={{ fontSize: 9 }} tickFormatter={(v) => `${Math.floor(v / 60)}h`} />
+              <Tooltip
+                formatter={(value: number, name: string) => [
+                  `${Math.floor(value / 60)}h${value % 60}m`,
+                  name,
+                ]}
+                labelStyle={{ fontSize: 11 }}
+                contentStyle={{ fontSize: 11 }}
+              />
+              <Bar dataKey="通常" stackId="a" fill="#3b82f6" radius={[0, 0, 2, 2]} />
+              <Bar dataKey="残業" stackId="a" fill="#f97316" radius={[2, 2, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="flex items-center gap-4 justify-center text-xs text-muted-foreground">
+          <span className="flex items-center gap-1"><span className="w-3 h-2 rounded bg-blue-500 inline-block" />通常時間</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-2 rounded bg-orange-500 inline-block" />残業時間</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── メインコンポーネント ─────────────────────────────────────────────────────
 
 export default function MyPage() {
@@ -147,17 +359,13 @@ export default function MyPage() {
 
   const ymOptions = getYearMonthOptions();
 
-  // 自分の従業員情報
   const myEmployee = trpc.employees.getMyEmployee.useQuery();
-
-  // 自分の打刻記録
   const myRecords = trpc.attendance.list.useQuery({ yearMonth });
-
-  // 自分の給与明細
   const myPayslip = trpc.payroll.getMyPayslip.useQuery({ yearMonth });
 
-  const displayRecord = myPayslip.data?.record ?? null;
-  const displayEmployee = myPayslip.data?.employee ?? myEmployee.data ?? null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const displayRecord = (myPayslip.data?.record ?? null) as any;
+  const displayEmployee = (myPayslip.data?.employee ?? myEmployee.data) ?? null;
 
   const records = myRecords.data ?? [];
   const visibleRecords = showAllRecords ? records : records.slice(0, 5);
@@ -215,6 +423,17 @@ export default function MyPage() {
         </div>
       </div>
 
+      {/* 本日の打刻状況 */}
+      <TodayStatus />
+
+      {/* マイQRコード */}
+      {myEmployee.data && (
+        <MyQRCode
+          employeeCode={myEmployee.data.employeeCode}
+          name={myEmployee.data.name}
+        />
+      )}
+
       {/* 月選択 */}
       <Select value={yearMonth} onValueChange={setYearMonth}>
         <SelectTrigger className="w-full">
@@ -226,6 +445,9 @@ export default function MyPage() {
           ))}
         </SelectContent>
       </Select>
+
+      {/* 月次集計グラフ */}
+      {records.length > 0 && <MonthlyChart records={records} />}
 
       {/* 打刻記録 */}
       <div className="bg-card rounded-xl border border-border overflow-hidden">
@@ -299,7 +521,6 @@ export default function MyPage() {
           </div>
         ) : (
           <div className="p-4 space-y-3">
-            {/* 勤怠サマリー */}
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="bg-muted/50 rounded-lg p-2">
                 <p className="text-xs text-muted-foreground">出勤日数</p>
@@ -322,7 +543,6 @@ export default function MyPage() {
 
             <Separator />
 
-            {/* 支給 */}
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">支給</p>
               {[
@@ -344,7 +564,6 @@ export default function MyPage() {
 
             <Separator />
 
-            {/* 控除 */}
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">控除</p>
               {[
@@ -369,7 +588,6 @@ export default function MyPage() {
 
             <Separator />
 
-            {/* 差引支給額 */}
             <div className="flex justify-between items-center bg-primary/5 rounded-lg px-3 py-3">
               <span className="font-bold text-foreground">差引支給額</span>
               <span className="text-xl font-bold text-primary">{formatYen(displayRecord.netWage)}</span>
