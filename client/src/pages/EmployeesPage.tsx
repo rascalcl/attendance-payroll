@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, QrCode, ChevronRight, Users, Shield } from "lucide-react";
+import { Plus, Pencil, Trash2, QrCode, ChevronRight, Users, Shield, Link2, Unlink } from "lucide-react";
 import QRCode from "qrcode";
 
 interface EmployeeForm {
@@ -90,6 +90,10 @@ export default function EmployeesPage() {
   const [editingUser, setEditingUser] = useState<any | null>(null);
   const [newRole, setNewRole] = useState<string>("");
 
+  // ユーザー紐付け状態
+  const [linkingEmployee, setLinkingEmployee] = useState<any | null>(null);
+  const [linkUserId, setLinkUserId] = useState<string>("");
+
   const employees = trpc.employees.list.useQuery();
   const usersList = trpc.users.list.useQuery(undefined, { enabled: isAdmin });
   const utils = trpc.useUtils();
@@ -129,6 +133,24 @@ export default function EmployeesPage() {
     },
     onError: (err) => toast.error(err.message),
   });
+
+  const linkUserMutation = trpc.employees.update.useMutation({
+    onSuccess: () => {
+      toast.success("ユーザーを紐付けました");
+      setLinkingEmployee(null);
+      setLinkUserId("");
+      utils.employees.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleLinkUser = () => {
+    if (!linkingEmployee) return;
+    linkUserMutation.mutate({
+      id: linkingEmployee.id,
+      userId: linkUserId === "none" ? null : Number(linkUserId),
+    });
+  };
 
   const handleEdit = (emp: any) => {
     setEditEmployee(emp);
@@ -203,6 +225,9 @@ export default function EmployeesPage() {
               setShowQR={setShowQR}
               handleEdit={handleEdit}
               deleteMutation={deleteMutation}
+              usersList={usersList.data ?? []}
+              setLinkingEmployee={setLinkingEmployee}
+              setLinkUserId={setLinkUserId}
             />
           </TabsContent>
 
@@ -250,6 +275,9 @@ export default function EmployeesPage() {
             setShowQR={setShowQR}
             handleEdit={handleEdit}
             deleteMutation={deleteMutation}
+            usersList={[]}
+            setLinkingEmployee={() => {}}
+            setLinkUserId={() => {}}
           />
         </div>
       )}
@@ -265,6 +293,42 @@ export default function EmployeesPage() {
           </div>
           <p className="text-xs text-muted-foreground">社員コード: {showQR?.employeeCode}</p>
           <p className="text-xs text-muted-foreground">このQRコードを打刻端末にかざして使用します</p>
+        </DialogContent>
+      </Dialog>
+
+      {/* ユーザー紐付けダイアログ */}
+      <Dialog open={!!linkingEmployee} onOpenChange={(open) => !open && setLinkingEmployee(null)}>
+        <DialogContent className="max-w-xs mx-4">
+          <DialogHeader>
+            <DialogTitle>{linkingEmployee?.name} のユーザー紐付け</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-xs text-muted-foreground">
+              ログインユーザーと紐付けることで、従業員が自分の打刻記録・給与明細を参照できるようになります。
+            </p>
+            <div className="space-y-2">
+              <Label className="text-xs">紐付けるユーザー</Label>
+              <Select value={linkUserId} onValueChange={setLinkUserId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="ユーザーを選択" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">紐付けなし</SelectItem>
+                  {(usersList.data ?? []).map((u: any) => (
+                    <SelectItem key={u.id} value={String(u.id)}>
+                      {u.name ?? u.email ?? u.openId}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setLinkingEmployee(null)}>キャンセル</Button>
+            <Button onClick={handleLinkUser} disabled={linkUserMutation.isPending || !linkUserId}>
+              {linkUserMutation.isPending ? "保存中..." : "紐付ける"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -384,6 +448,9 @@ function EmployeeList({
   setShowQR,
   handleEdit,
   deleteMutation,
+  usersList,
+  setLinkingEmployee,
+  setLinkUserId,
 }: {
   employees: any[];
   isLoading: boolean;
@@ -393,6 +460,9 @@ function EmployeeList({
   setShowQR: (emp: any) => void;
   handleEdit: (emp: any) => void;
   deleteMutation: any;
+  usersList: any[];
+  setLinkingEmployee: (emp: any) => void;
+  setLinkUserId: (id: string) => void;
 }) {
   if (isLoading) {
     return <div className="text-center py-8 text-muted-foreground text-sm">読み込み中...</div>;
@@ -440,7 +510,35 @@ function EmployeeList({
                   <div><span className="text-muted-foreground">雇用保険: </span><span className="font-medium">¥{Number(emp.employmentInsurance ?? 0).toLocaleString()}</span></div>
                 </div>
                 {isAdmin && (
-                  <div className="flex gap-2 pt-1">
+                  <div className="space-y-2 pt-1">
+                    {/* ユーザー紐付け状況 */}
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">ログインユーザー:</span>
+                      <div className="flex items-center gap-1.5">
+                        {emp.userId ? (
+                          <>
+                            <span className="text-green-600 font-medium">
+                              {usersList?.find((u: any) => u.id === emp.userId)?.name ?? `ID:${emp.userId}`}
+                            </span>
+                            <button
+                              className="text-muted-foreground hover:text-destructive"
+                              onClick={() => { setLinkingEmployee(emp); setLinkUserId(String(emp.userId)); }}
+                            >
+                              <Link2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="text-primary hover:underline flex items-center gap-1"
+                            onClick={() => { setLinkingEmployee(emp); setLinkUserId(""); }}
+                          >
+                            <Unlink className="w-3.5 h-3.5" />
+                            <span>未紐付け — 紐付ける</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
                     <Button size="sm" variant="outline" className="flex-1" onClick={() => handleEdit(emp)}>
                       <Pencil className="w-3.5 h-3.5 mr-1" />編集
                     </Button>
@@ -449,13 +547,14 @@ function EmployeeList({
                       variant="outline"
                       className="flex-1 text-destructive border-destructive/30 hover:bg-destructive/10"
                       onClick={() => {
-                        if (confirm(`${emp.name} を削除しますか？`)) {
+                        if (confirm(`${emp.name} を削除します？`)) {
                           deleteMutation.mutate({ id: emp.id });
                         }
                       }}
                     >
                       <Trash2 className="w-3.5 h-3.5 mr-1" />削除
                     </Button>
+                    </div>
                   </div>
                 )}
               </div>

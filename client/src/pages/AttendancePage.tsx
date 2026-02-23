@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import {
   AlarmClock, LogOut, Camera, X, CheckCircle2,
-  Keyboard, AlertCircle, Loader2,
+  Keyboard, AlertCircle, Loader2, Users, Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -483,10 +484,19 @@ export default function AttendancePage() {
     );
   }
 
-  // ─── 出退勤選択画面（メイン） ────────────────────────────────────────────────
+   // 本日の打刻状況を取得
+  const { data: todayStatuses, isLoading: statusLoading } = trpc.attendance.todayStatus.useQuery(
+    undefined,
+    { refetchInterval: 30000 } // 30秒ごと自動更新
+  );
+
+  const workingCount = todayStatuses?.filter((s) => s.status === "working").length ?? 0;
+  const doneCount = todayStatuses?.filter((s) => s.status === "done").length ?? 0;
+
+  // ─── 出退勤選択画面（メイン） ────────────────────────────────────────────
   return (
     <div className="px-4 py-6">
-      <div className="text-center mb-8">
+      <div className="text-center mb-6">
         <p className="text-sm text-muted-foreground">
           {new Date().toLocaleDateString("ja-JP", {
             year: "numeric", month: "long", day: "numeric", weekday: "long",
@@ -495,6 +505,74 @@ export default function AttendancePage() {
         <p className="text-3xl font-bold text-foreground mt-1 tabular-nums">
           {new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}
         </p>
+      </div>
+
+      {/* 本日の出勤状況サマリー */}
+      <div className="bg-card border border-border rounded-xl p-4 mb-5">
+        <div className="flex items-center gap-2 mb-3">
+          <Users className="w-4 h-4 text-muted-foreground" />
+          <span className="text-sm font-medium text-foreground">本日の出勤状況</span>
+        </div>
+        {statusLoading ? (
+          <div className="flex items-center gap-2 text-muted-foreground text-sm">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>読み込み中...</span>
+          </div>
+        ) : (
+          <>
+            <div className="flex gap-3 mb-3">
+              <div className="flex items-center gap-1.5">
+                <div className="w-2.5 h-2.5 rounded-full bg-green-500" />
+                <span className="text-sm text-foreground font-semibold">{workingCount}名</span>
+                <span className="text-xs text-muted-foreground">出勤中</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="w-2.5 h-2.5 rounded-full bg-gray-400" />
+                <span className="text-sm text-foreground font-semibold">{doneCount}名</span>
+                <span className="text-xs text-muted-foreground">退勤済</span>
+              </div>
+            </div>
+            {todayStatuses && todayStatuses.length > 0 ? (
+              <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                {todayStatuses
+                  .filter((s) => s.status !== "absent")
+                  .sort((a, b) => {
+                    if (a.status === "working" && b.status !== "working") return -1;
+                    if (a.status !== "working" && b.status === "working") return 1;
+                    return 0;
+                  })
+                  .map((s) => (
+                    <div key={s.employeeId} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant={s.status === "working" ? "default" : "secondary"}
+                          className={cn(
+                            "text-xs px-1.5 py-0",
+                            s.status === "working" && "bg-green-500 hover:bg-green-500"
+                          )}
+                        >
+                          {s.status === "working" ? "出勤中" : "退勤済"}
+                        </Badge>
+                        <span className="text-sm text-foreground">{s.employeeName}</span>
+                      </div>
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Clock className="w-3 h-3" />
+                        {s.checkIn && new Date(s.checkIn).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}
+                        {s.status === "done" && s.checkOut && (
+                          <span>〜{new Date(s.checkOut).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                {todayStatuses.filter((s) => s.status !== "absent").length === 0 && (
+                  <p className="text-xs text-muted-foreground">本日の打刻はまだありません</p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">本日の打刻はまだありません</p>
+            )}
+          </>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-4">

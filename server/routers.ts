@@ -321,6 +321,30 @@ export const appRouter = router({
       return getAttendanceCountByEmployee();
     }),
 
+    // 本日の打刻状況：全従業員の本日出勤・退勤状況を取得
+    todayStatus: protectedProcedure.query(async () => {
+      const db_employees = await getAllEmployees();
+      const statuses = await Promise.all(
+        db_employees.map(async (emp) => {
+          const openRecord = await getOpenAttendanceRecord(emp.id);
+          const todayRecord = await getTodayAttendanceRecord(emp.id);
+          let status: "absent" | "working" | "done" = "absent";
+          let checkIn: Date | null = null;
+          let checkOut: Date | null = null;
+          if (openRecord) {
+            status = "working";
+            checkIn = openRecord.checkIn;
+          } else if (todayRecord && todayRecord.checkOut) {
+            status = "done";
+            checkIn = todayRecord.checkIn;
+            checkOut = todayRecord.checkOut;
+          }
+          return { employeeId: emp.id, employeeName: emp.name, status, checkIn, checkOut };
+        })
+      );
+      return statuses;
+    }),
+
     // 退勤前バリデーション：未クローズの出勤記録があるか確認
     validateCheckout: publicProcedure
       .input(z.object({ employeeCode: z.string() }))
