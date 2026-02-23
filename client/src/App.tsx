@@ -11,6 +11,7 @@ import EmployeesPage from "./pages/EmployeesPage";
 import MonthlySummaryPage from "./pages/MonthlySummaryPage";
 import PayslipPage from "./pages/PayslipPage";
 import SettingsPage from "./pages/SettingsPage";
+import MyPage from "./pages/MyPage";
 import BottomNav from "./components/BottomNav";
 import PageHeader from "./components/PageHeader";
 import { useAuth } from "./_core/hooks/useAuth";
@@ -39,6 +40,7 @@ function AppLayout() {
           <Route path="/summary" component={MonthlySummaryPage} />
           <Route path="/payslip" component={PayslipPage} />
           <Route path="/settings" component={SettingsPage} />
+          <Route path="/mypage" component={MyPage} />
           <Route path="/404" component={NotFound} />
           <Route component={NotFound} />
         </Switch>
