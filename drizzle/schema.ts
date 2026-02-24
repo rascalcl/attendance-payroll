@@ -127,3 +127,97 @@ export const payrollRecords = mysqlTable("payroll_records", {
 
 export type PayrollRecord = typeof payrollRecords.$inferSelect;
 export type InsertPayrollRecord = typeof payrollRecords.$inferInsert;
+
+/**
+ * 時給・月給の変更履歴（過去データ保護）
+ * 給与計算は対象期間に有効なwage_historiesレコードを参照する
+ */
+export const wageHistories = mysqlTable("wage_histories", {
+  id: int("id").autoincrement().primaryKey(),
+  employeeId: int("employeeId").notNull().references(() => employees.id),
+  wageType: mysqlEnum("wageType", ["hourly", "monthly"]).default("hourly").notNull(),
+  hourlyWage: decimal("hourlyWage", { precision: 10, scale: 2 }).notNull(),
+  overtimeWageRate: decimal("overtimeWageRate", { precision: 10, scale: 2 }).default("1.25").notNull(), // 残業割増率
+  effectiveFrom: date("effectiveFrom").notNull(), // 適用開始日
+  note: text("note"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type WageHistory = typeof wageHistories.$inferSelect;
+export type InsertWageHistory = typeof wageHistories.$inferInsert;
+
+/**
+ * 交通費設定（距離帯ごとの金額設定）
+ * 出勤1日あたりの交通費 = 設定金額（出勤日数と乗じて月次交通費を計算）
+ */
+export const transportationSettings = mysqlTable("transportation_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  employeeId: int("employeeId").notNull().references(() => employees.id),
+  distanceKm: decimal("distanceKm", { precision: 6, scale: 1 }).notNull(), // 片道距離（km）
+  dailyAmount: decimal("dailyAmount", { precision: 10, scale: 2 }).notNull(), // 1日あたりの交通費
+  effectiveFrom: date("effectiveFrom").notNull(),
+  note: text("note"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type TransportationSetting = typeof transportationSettings.$inferSelect;
+export type InsertTransportationSetting = typeof transportationSettings.$inferInsert;
+
+/**
+ * 給与調整（還付・追徴）
+ * 給与計算時に未適用のものを自動反映し、適用後はappliedYearMonthをセット
+ */
+export const payrollAdjustments = mysqlTable("payroll_adjustments", {
+  id: int("id").autoincrement().primaryKey(),
+  employeeId: int("employeeId").notNull().references(() => employees.id),
+  adjustmentType: mysqlEnum("adjustmentType", ["refund", "surcharge"]).notNull(), // refund=還付, surcharge=追徴
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  reason: text("reason").notNull(), // 理由（例：年末調整還付、源泉徴収過不足）
+  targetYearMonth: varchar("targetYearMonth", { length: 7 }).notNull(), // 反映予定月 "2026-02"
+  appliedYearMonth: varchar("appliedYearMonth", { length: 7 }), // 実際に反映された月（nullなら未適用）
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PayrollAdjustment = typeof payrollAdjustments.$inferSelect;
+export type InsertPayrollAdjustment = typeof payrollAdjustments.$inferInsert;
+
+/**
+ * 源泉徴収税額テーブル（国税庁データをキャッシュ）
+ * 月額給与と扶養親族等の数から税額を参照する
+ */
+export const withholdingTaxTable = mysqlTable("withholding_tax_table", {
+  id: int("id").autoincrement().primaryKey(),
+  tableType: mysqlEnum("tableType", ["monthly", "daily"]).default("monthly").notNull(),
+  minWage: int("minWage").notNull(), // 以上（円）
+  maxWage: int("maxWage").notNull(), // 未満（円）
+  dependents0: int("dependents0").default(0).notNull(), // 扶養0人
+  dependents1: int("dependents1").default(0).notNull(),
+  dependents2: int("dependents2").default(0).notNull(),
+  dependents3: int("dependents3").default(0).notNull(),
+  dependents4: int("dependents4").default(0).notNull(),
+  dependents5: int("dependents5").default(0).notNull(),
+  dependents6: int("dependents6").default(0).notNull(),
+  dependents7plus: int("dependents7plus").default(0).notNull(), // 7人以上
+  fiscalYear: int("fiscalYear").notNull(), // 適用年度
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type WithholdingTaxEntry = typeof withholdingTaxTable.$inferSelect;
+
+/**
+ * 従業員の扶養人数設定
+ */
+export const employeeTaxSettings = mysqlTable("employee_tax_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  employeeId: int("employeeId").notNull().references(() => employees.id).unique(),
+  dependents: int("dependents").default(0).notNull(), // 扶養親族等の数
+  useWithholdingTable: boolean("useWithholdingTable").default(true).notNull(), // 税額表を使うか
+  fixedWithholdingTax: decimal("fixedWithholdingTax", { precision: 10, scale: 2 }).default("0").notNull(), // 固定額（税額表を使わない場合）
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type EmployeeTaxSetting = typeof employeeTaxSettings.$inferSelect;

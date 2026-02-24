@@ -28,6 +28,17 @@ import {
   updatePayrollSettings,
   updateUserRole,
   upsertPayrollRecord,
+  getWageHistories,
+  addWageHistory,
+  getTransportationSettings,
+  upsertTransportationSetting,
+  getPayrollAdjustments,
+  addPayrollAdjustment,
+  deletePayrollAdjustment,
+  markAdjustmentApplied,
+  getEmployeeTaxSetting,
+  upsertEmployeeTaxSetting,
+  calculateWithholdingTax,
 } from "./db";
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
@@ -459,6 +470,133 @@ export const appRouter = router({
         if (!myEmployee) return null;
         const records = await getPayrollRecords(myEmployee.id, input.yearMonth);
         return { record: records.length > 0 ? records[0] : null, employee: myEmployee };
+      }),
+  }),
+
+  // ─── Wage Settings ─────────────────────────────────────────────────────────
+  wageSettings: router({
+    /** 時給履歴一覧 */
+    getHistories: adminOrAccountingProcedure
+      .input(z.object({ employeeId: z.number() }))
+      .query(async ({ input }) => {
+        return getWageHistories(input.employeeId);
+      }),
+
+    /** 時給履歴を追加（過去データは変更しない） */
+    addHistory: adminProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          wageType: z.enum(["hourly", "monthly"]),
+          hourlyWage: z.number().min(0),
+          overtimeWageRate: z.number().min(1).default(1.25),
+          effectiveFrom: z.string(), // YYYY-MM-DD
+          note: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        await addWageHistory({ ...input, createdBy: ctx.user.id });
+        return { success: true };
+      }),
+
+    /** 交通費設定一覧 */
+    getTransportation: adminOrAccountingProcedure
+      .input(z.object({ employeeId: z.number() }))
+      .query(async ({ input }) => {
+        return getTransportationSettings(input.employeeId);
+      }),
+
+    /** 交通費設定を保存 */
+    upsertTransportation: adminProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          distanceKm: z.number().min(0),
+          dailyAmount: z.number().min(0),
+          effectiveFrom: z.string(), // YYYY-MM-DD
+          note: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await upsertTransportationSetting(input);
+        return { success: true };
+      }),
+
+    /** 源泉徴収税額を計算（プレビュー用） */
+    calculateWithholding: adminOrAccountingProcedure
+      .input(
+        z.object({
+          grossWage: z.number(),
+          dependents: z.number().min(0).default(0),
+        })
+      )
+      .query(async ({ input }) => {
+        const tax = await calculateWithholdingTax(input.grossWage, input.dependents);
+        return { withholdingTax: tax };
+      }),
+
+    /** 従業員の税設定を取得 */
+    getTaxSetting: adminOrAccountingProcedure
+      .input(z.object({ employeeId: z.number() }))
+      .query(async ({ input }) => {
+        return getEmployeeTaxSetting(input.employeeId);
+      }),
+
+    /** 従業員の税設定を保存 */
+    upsertTaxSetting: adminProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          dependents: z.number().min(0).default(0),
+          useWithholdingTable: z.boolean().default(true),
+          fixedWithholdingTax: z.number().min(0).default(0),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await upsertEmployeeTaxSetting(input);
+        return { success: true };
+      }),
+  }),
+
+  // ─── Payroll Adjustments ───────────────────────────────────────────────────
+  payrollAdjustments: router({
+    /** 従業員の調整一覧 */
+    list: adminOrAccountingProcedure
+      .input(z.object({ employeeId: z.number() }))
+      .query(async ({ input }) => {
+        return getPayrollAdjustments(input.employeeId);
+      }),
+
+    /** 調整を追加 */
+    add: adminProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          adjustmentType: z.enum(["refund", "surcharge"]),
+          amount: z.number().min(0),
+          reason: z.string().min(1),
+          targetYearMonth: z.string(), // YYYY-MM
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        await addPayrollAdjustment({ ...input, createdBy: ctx.user.id });
+        return { success: true };
+      }),
+
+    /** 調整を削除（未適用のみ） */
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await deletePayrollAdjustment(input.id);
+        return { success: true };
+      }),
+
+    /** 調整を適用済みにマーク */
+    markApplied: adminProcedure
+      .input(z.object({ id: z.number(), appliedYearMonth: z.string() }))
+      .mutation(async ({ input }) => {
+        await markAdjustmentApplied(input.id, input.appliedYearMonth);
+        return { success: true };
       }),
   }),
 });

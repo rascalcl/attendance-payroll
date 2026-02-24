@@ -1,0 +1,666 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { format } from "date-fns";
+
+// ─── 型定義 ──────────────────────────────────────────────────────────────────
+
+type Employee = {
+  id: number;
+  name: string;
+  employeeCode: string;
+  hourlyWage?: string | null;
+};
+
+// ─── 従業員選択 ───────────────────────────────────────────────────────────────
+
+function EmployeeSelector({
+  selectedId,
+  onSelect,
+}: {
+  selectedId: number | null;
+  onSelect: (id: number) => void;
+}) {
+  const { data: employees = [] } = trpc.employees.list.useQuery();
+
+  return (
+    <div className="mb-6">
+      <Label className="text-sm font-medium text-muted-foreground mb-2 block">従業員を選択</Label>
+      <div className="flex flex-wrap gap-2">
+        {(employees as Employee[]).map((emp) => (
+          <Button
+            key={emp.id}
+            variant={selectedId === emp.id ? "default" : "outline"}
+            size="sm"
+            onClick={() => onSelect(emp.id)}
+          >
+            {emp.name}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── 時給履歴タブ ─────────────────────────────────────────────────────────────
+
+function WageHistoryTab({ employeeId }: { employeeId: number }) {
+  const utils = trpc.useUtils();
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({
+    wageType: "hourly" as "hourly" | "monthly",
+    hourlyWage: "",
+    overtimeWageRate: "1.25",
+    effectiveFrom: format(new Date(), "yyyy-MM-dd"),
+    note: "",
+  });
+
+  const { data: histories = [] } = trpc.wageSettings.getHistories.useQuery({ employeeId });
+  const addHistory = trpc.wageSettings.addHistory.useMutation({
+    onSuccess: () => {
+      toast.success("時給履歴を追加しました");
+      utils.wageSettings.getHistories.invalidate({ employeeId });
+      setShowForm(false);
+      setForm({ wageType: "hourly", hourlyWage: "", overtimeWageRate: "1.25", effectiveFrom: format(new Date(), "yyyy-MM-dd"), note: "" });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleSubmit = () => {
+    if (!form.hourlyWage) return toast.error("金額を入力してください");
+    addHistory.mutate({
+      employeeId,
+      wageType: form.wageType,
+      hourlyWage: Number(form.hourlyWage),
+      overtimeWageRate: Number(form.overtimeWageRate),
+      effectiveFrom: form.effectiveFrom,
+      note: form.note || undefined,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <p className="text-sm text-muted-foreground">
+          時給・月給の変更履歴です。新しい履歴を追加すると、その日以降の給与計算に適用されます。過去の計算結果は変わりません。
+        </p>
+        <Button size="sm" onClick={() => setShowForm(true)}>+ 新規追加</Button>
+      </div>
+
+      {(histories as any[]).length === 0 ? (
+        <div className="text-center py-8 text-muted-foreground text-sm">
+          時給履歴がありません。「新規追加」から登録してください。
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {(histories as any[]).map((h, i) => (
+            <Card key={h.id} className={i === 0 ? "border-primary" : ""}>
+              <CardContent className="p-4">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-lg">
+                        ¥{Number(h.hourlyWage).toLocaleString()}
+                        {h.wageType === "hourly" ? "/時" : "/月"}
+                      </span>
+                      {i === 0 && <Badge variant="default" className="text-xs">現在適用中</Badge>}
+                    </div>
+                    <div className="text-sm text-muted-foreground mt-1">
+                      残業割増率: {Number(h.overtimeWageRate)}倍
+                      （残業単価: ¥{Math.floor(Number(h.hourlyWage) * Number(h.overtimeWageRate)).toLocaleString()}/時）
+                    </div>
+                    {h.note && <div className="text-sm text-muted-foreground mt-1">備考: {h.note}</div>}
+                  </div>
+                  <div className="text-right text-sm text-muted-foreground">
+                    <div>適用開始</div>
+                    <div className="font-medium">{h.effectiveFrom instanceof Date
+                      ? format(h.effectiveFrom, "yyyy/MM/dd")
+                      : String(h.effectiveFrom).split("T")[0]}</div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={showForm} onOpenChange={setShowForm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>時給履歴を追加</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>給与タイプ</Label>
+              <Select value={form.wageType} onValueChange={(v) => setForm({ ...form, wageType: v as "hourly" | "monthly" })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="hourly">時給</SelectItem>
+                  <SelectItem value="monthly">月給</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>金額（円）</Label>
+              <Input
+                type="number"
+                value={form.hourlyWage}
+                onChange={(e) => setForm({ ...form, hourlyWage: e.target.value })}
+                placeholder={form.wageType === "hourly" ? "例: 1200" : "例: 250000"}
+              />
+            </div>
+            <div>
+              <Label>残業割増率（倍）</Label>
+              <Input
+                type="number"
+                step="0.01"
+                value={form.overtimeWageRate}
+                onChange={(e) => setForm({ ...form, overtimeWageRate: e.target.value })}
+                placeholder="例: 1.25"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                法定割増率は1.25倍（月60時間超は1.5倍）
+              </p>
+            </div>
+            <div>
+              <Label>適用開始日</Label>
+              <Input
+                type="date"
+                value={form.effectiveFrom}
+                onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>備考（任意）</Label>
+              <Input
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+                placeholder="例: 昇給、最低賃金改定 等"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowForm(false)}>キャンセル</Button>
+            <Button onClick={handleSubmit} disabled={addHistory.isPending}>
+              {addHistory.isPending ? "追加中..." : "追加"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ─── 交通費設定タブ ───────────────────────────────────────────────────────────
+
+function TransportationTab({ employeeId }: { employeeId: number }) {
+
+  const utils = trpc.useUtils();
+  const [form, setForm] = useState({
+    distanceKm: "",
+    dailyAmount: "",
+    effectiveFrom: format(new Date(), "yyyy-MM-dd"),
+    note: "",
+  });
+
+  const { data: settings = [] } = trpc.wageSettings.getTransportation.useQuery({ employeeId });
+  const upsert = trpc.wageSettings.upsertTransportation.useMutation({
+    onSuccess: () => {
+      toast.success("交通費設定を保存しました");
+      utils.wageSettings.getTransportation.invalidate({ employeeId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleSubmit = () => {
+    if (!form.dailyAmount) return toast.error("日額を入力してください");
+    upsert.mutate({
+      employeeId,
+      distanceKm: Number(form.distanceKm) || 0,
+      dailyAmount: Number(form.dailyAmount),
+      effectiveFrom: form.effectiveFrom,
+      note: form.note || undefined,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        交通費は「1日あたりの金額 × 出勤日数」で自動計算されます。距離に応じた日額を設定してください。
+      </p>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">新しい交通費設定を追加</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>距離（km）</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={form.distanceKm}
+                onChange={(e) => setForm({ ...form, distanceKm: e.target.value })}
+                placeholder="例: 15.5"
+              />
+            </div>
+            <div>
+              <Label>1日あたりの金額（円）</Label>
+              <Input
+                type="number"
+                value={form.dailyAmount}
+                onChange={(e) => setForm({ ...form, dailyAmount: e.target.value })}
+                placeholder="例: 500"
+              />
+            </div>
+          </div>
+          <div>
+            <Label>適用開始日</Label>
+            <Input
+              type="date"
+              value={form.effectiveFrom}
+              onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>備考（任意）</Label>
+            <Input
+              value={form.note}
+              onChange={(e) => setForm({ ...form, note: e.target.value })}
+              placeholder="例: 定期代変更、引越し等"
+            />
+          </div>
+          <Button onClick={handleSubmit} disabled={upsert.isPending}>
+            {upsert.isPending ? "保存中..." : "保存"}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">設定履歴</h3>
+        {(settings as any[]).length === 0 ? (
+          <div className="text-center py-4 text-muted-foreground text-sm">
+            交通費設定がありません
+          </div>
+        ) : (
+          (settings as any[]).map((s, i) => (
+            <Card key={s.id} className={i === 0 ? "border-primary" : ""}>
+              <CardContent className="p-4">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">¥{Number(s.dailyAmount).toLocaleString()}/日</span>
+                      {i === 0 && <Badge variant="default" className="text-xs">現在適用中</Badge>}
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      距離: {Number(s.distanceKm)}km
+                      {s.note && ` / ${s.note}`}
+                    </div>
+                  </div>
+                  <div className="text-right text-sm text-muted-foreground">
+                    <div>適用開始</div>
+                    <div className="font-medium">{s.effectiveFrom instanceof Date
+                      ? format(s.effectiveFrom, "yyyy/MM/dd")
+                      : String(s.effectiveFrom).split("T")[0]}</div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── 源泉徴収設定タブ ─────────────────────────────────────────────────────────
+
+function WithholdingTaxTab({ employeeId }: { employeeId: number }) {
+
+  const utils = trpc.useUtils();
+  const [previewWage, setPreviewWage] = useState("");
+
+  const { data: taxSetting } = trpc.wageSettings.getTaxSetting.useQuery({ employeeId });
+  const [form, setForm] = useState({
+    dependents: taxSetting?.dependents ?? 0,
+    useWithholdingTable: taxSetting?.useWithholdingTable ?? true,
+    fixedWithholdingTax: taxSetting?.fixedWithholdingTax ? String(taxSetting.fixedWithholdingTax) : "0",
+  });
+
+  const { data: preview } = trpc.wageSettings.calculateWithholding.useQuery(
+    { grossWage: Number(previewWage) || 0, dependents: form.dependents },
+    { enabled: !!previewWage && Number(previewWage) > 0 }
+  );
+
+  const upsert = trpc.wageSettings.upsertTaxSetting.useMutation({
+    onSuccess: () => {
+      toast.success("税設定を保存しました");
+      utils.wageSettings.getTaxSetting.invalidate({ employeeId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleSubmit = () => {
+    upsert.mutate({
+      employeeId,
+      dependents: form.dependents,
+      useWithholdingTable: form.useWithholdingTable,
+      fixedWithholdingTax: Number(form.fixedWithholdingTax) || 0,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        源泉徴収税額は令和7年分の国税庁税額表（月額表）を使用して自動計算されます。
+      </p>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">源泉徴収設定</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <Label>税額表を使用して自動計算</Label>
+              <p className="text-xs text-muted-foreground">OFFにすると固定額を使用します</p>
+            </div>
+            <Switch
+              checked={form.useWithholdingTable}
+              onCheckedChange={(v) => setForm({ ...form, useWithholdingTable: v })}
+            />
+          </div>
+
+          {form.useWithholdingTable ? (
+            <div>
+              <Label>扶養親族等の数</Label>
+              <Select
+                value={String(form.dependents)}
+                onValueChange={(v) => setForm({ ...form, dependents: Number(v) })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {n}人{n === 7 ? "以上" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <div>
+              <Label>固定源泉徴収額（円）</Label>
+              <Input
+                type="number"
+                value={form.fixedWithholdingTax}
+                onChange={(e) => setForm({ ...form, fixedWithholdingTax: e.target.value })}
+                placeholder="例: 5000"
+              />
+            </div>
+          )}
+
+          <Button onClick={handleSubmit} disabled={upsert.isPending}>
+            {upsert.isPending ? "保存中..." : "保存"}
+          </Button>
+        </CardContent>
+      </Card>
+
+      {form.useWithholdingTable && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">税額プレビュー</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div>
+              <Label>社保控除後の月額給与（円）</Label>
+              <Input
+                type="number"
+                value={previewWage}
+                onChange={(e) => setPreviewWage(e.target.value)}
+                placeholder="例: 200000"
+              />
+            </div>
+            {preview && previewWage && (
+              <div className="p-3 bg-muted rounded-lg">
+                <div className="text-sm text-muted-foreground">源泉徴収税額（甲欄・扶養{form.dependents}人）</div>
+                <div className="text-2xl font-bold">¥{preview.withholdingTax.toLocaleString()}</div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+// ─── 還付・追徴タブ ───────────────────────────────────────────────────────────
+
+function AdjustmentsTab({ employeeId }: { employeeId: number }) {
+
+  const utils = trpc.useUtils();
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({
+    adjustmentType: "refund" as "refund" | "surcharge",
+    amount: "",
+    reason: "",
+    targetYearMonth: format(new Date(), "yyyy-MM"),
+  });
+
+  const { data: adjustments = [] } = trpc.payrollAdjustments.list.useQuery({ employeeId });
+  const add = trpc.payrollAdjustments.add.useMutation({
+    onSuccess: () => {
+      toast.success("調整を追加しました");
+      utils.payrollAdjustments.list.invalidate({ employeeId });
+      setShowForm(false);
+      setForm({ adjustmentType: "refund", amount: "", reason: "", targetYearMonth: format(new Date(), "yyyy-MM") });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const del = trpc.payrollAdjustments.delete.useMutation({
+    onSuccess: () => {
+      toast.success("調整を削除しました");
+      utils.payrollAdjustments.list.invalidate({ employeeId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleSubmit = () => {
+    if (!form.amount || !form.reason) {
+      return toast.error("金額と理由を入力してください");
+    }
+    add.mutate({
+      employeeId,
+      adjustmentType: form.adjustmentType,
+      amount: Number(form.amount),
+      reason: form.reason,
+      targetYearMonth: form.targetYearMonth,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <p className="text-sm text-muted-foreground">
+          還付（過剰徴収の返金）や追徴（不足分の徴収）を登録します。給与計算時に自動で反映され、適用後は「適用済み」になります。
+        </p>
+        <Button size="sm" onClick={() => setShowForm(true)}>+ 追加</Button>
+      </div>
+
+      {(adjustments as any[]).length === 0 ? (
+        <div className="text-center py-8 text-muted-foreground text-sm">
+          調整項目がありません
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {(adjustments as any[]).map((adj) => (
+            <Card key={adj.id}>
+              <CardContent className="p-4">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={adj.adjustmentType === "refund" ? "default" : "destructive"}>
+                        {adj.adjustmentType === "refund" ? "還付" : "追徴"}
+                      </Badge>
+                      <span className="font-semibold">¥{Number(adj.amount).toLocaleString()}</span>
+                      {adj.appliedYearMonth ? (
+                        <Badge variant="secondary" className="text-xs">適用済み ({adj.appliedYearMonth})</Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs">未適用</Badge>
+                      )}
+                    </div>
+                    <div className="text-sm text-muted-foreground mt-1">{adj.reason}</div>
+                    <div className="text-xs text-muted-foreground">対象月: {adj.targetYearMonth}</div>
+                  </div>
+                  {!adj.appliedYearMonth && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive"
+                      onClick={() => del.mutate({ id: adj.id })}
+                    >
+                      削除
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={showForm} onOpenChange={setShowForm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>還付・追徴を追加</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>種別</Label>
+              <Select
+                value={form.adjustmentType}
+                onValueChange={(v) => setForm({ ...form, adjustmentType: v as "refund" | "surcharge" })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="refund">還付（返金）</SelectItem>
+                  <SelectItem value="surcharge">追徴（追加徴収）</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>金額（円）</Label>
+              <Input
+                type="number"
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                placeholder="例: 3000"
+              />
+            </div>
+            <div>
+              <Label>理由</Label>
+              <Input
+                value={form.reason}
+                onChange={(e) => setForm({ ...form, reason: e.target.value })}
+                placeholder="例: 源泉徴収過剰分、年末調整還付等"
+              />
+            </div>
+            <div>
+              <Label>対象年月</Label>
+              <Input
+                type="month"
+                value={form.targetYearMonth}
+                onChange={(e) => setForm({ ...form, targetYearMonth: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                この年月の給与計算時に自動で反映されます
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowForm(false)}>キャンセル</Button>
+            <Button onClick={handleSubmit} disabled={add.isPending}>
+              {add.isPending ? "追加中..." : "追加"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ─── メインページ ─────────────────────────────────────────────────────────────
+
+export default function WageSettingsPage() {
+  const { user } = useAuth();
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
+
+  if (user?.role !== "admin" && user?.role !== "accounting") {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <p className="text-muted-foreground">管理者または経理権限が必要です</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto p-4 pb-24 space-y-4">
+      <div>
+        <h1 className="text-xl font-bold">給与設定</h1>
+        <p className="text-sm text-muted-foreground">時給・交通費・源泉徴収・還付追徴の管理</p>
+      </div>
+
+      <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
+
+      {selectedEmployeeId ? (
+        <Tabs defaultValue="wage">
+          <TabsList className="w-full">
+            <TabsTrigger value="wage" className="flex-1">時給履歴</TabsTrigger>
+            <TabsTrigger value="transport" className="flex-1">交通費</TabsTrigger>
+            <TabsTrigger value="tax" className="flex-1">源泉徴収</TabsTrigger>
+            <TabsTrigger value="adjustments" className="flex-1">還付・追徴</TabsTrigger>
+          </TabsList>
+          <TabsContent value="wage" className="mt-4">
+            <WageHistoryTab employeeId={selectedEmployeeId} />
+          </TabsContent>
+          <TabsContent value="transport" className="mt-4">
+            <TransportationTab employeeId={selectedEmployeeId} />
+          </TabsContent>
+          <TabsContent value="tax" className="mt-4">
+            <WithholdingTaxTab employeeId={selectedEmployeeId} />
+          </TabsContent>
+          <TabsContent value="adjustments" className="mt-4">
+            <AdjustmentsTab employeeId={selectedEmployeeId} />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <div className="text-center py-12 text-muted-foreground">
+          <p>上から従業員を選択してください</p>
+        </div>
+      )}
+    </div>
+  );
+}

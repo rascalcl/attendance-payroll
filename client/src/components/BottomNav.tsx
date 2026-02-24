@@ -1,5 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import { AlarmClock, BarChart3, FileText, List, Settings, Users, UserCircle } from "lucide-react";
+import { AlarmClock, BarChart3, FileText, List, Settings, Users, UserCircle, Wallet } from "lucide-react";
 import { useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +45,12 @@ const NAV_ITEMS: NavItem[] = [
     path: "/payslip",
     label: "給与明細",
     icon: <FileText className="w-5 h-5" />,
+    roles: ["admin", "accounting"],
+  },
+  {
+    path: "/wage-settings",
+    label: "給与設定",
+    icon: <Wallet className="w-5 h-5" />,
     roles: ["admin", "accounting"],
   },
   {

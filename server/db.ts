@@ -12,6 +12,15 @@ import {
   payrollRecords,
   payrollSettings,
   users,
+  wageHistories,
+  transportationSettings,
+  payrollAdjustments,
+  withholdingTaxTable,
+  employeeTaxSettings,
+  WageHistory,
+  TransportationSetting,
+  PayrollAdjustment,
+  EmployeeTaxSetting,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -374,6 +383,10 @@ export async function getMonthlyPayrollSummary() {
 
 /**
  * 出退勤記録から給与を計算する（未確定分）
+ * - 時給履歴を参照し、集計期間の有効な時給を使用（過去データ不変）
+ * - 交通費履歴を参照し、出勤日数×日額で計算
+ * - 源況徴収税額表を自動適用（従業員の税設定に応じて）
+ * - 調整（還付・追徴）を自動反映し、適用済みにマーク
  */
 export async function calculatePayrollFromAttendance(employeeId: number, yearMonth: string) {
   const db = await getDb();
@@ -389,11 +402,20 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
   const closingDay = settings?.closingDay ?? 25;
 
   // 締日に基づく集計期間を計算
-  // 例：2026-02で締日=25の場合、前月（26日）〜当月（25日）
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevYear = month === 1 ? year - 1 : year;
   const start = new Date(prevYear, prevMonth - 1, closingDay + 1, 0, 0, 0);
   const end = new Date(year, month - 1, closingDay, 23, 59, 59);
+
+  // 集計期間の中間日の時給履歴を参照（期間中点で有効な時給を使用）
+  const midPoint = new Date((start.getTime() + end.getTime()) / 2);
+  const effectiveWage = await getEffectiveWage(employeeId, midPoint);
+  const hourlyWage = effectiveWage
+    ? Number(effectiveWage.hourlyWage)
+    : Number(emp.hourlyWage ?? 1000);
+  const overtimeWageRate = effectiveWage
+    ? hourlyWage * Number(effectiveWage.overtimeWageRate)
+    : Number(emp.overtimeWage ?? 1250);
 
   const records = await db
     .select()
@@ -423,24 +445,59 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
     }
   }
 
-  const hourlyWage = Number(emp.hourlyWage ?? 1000);
-  const overtimeWageRate = Number(emp.overtimeWage ?? 1250);
   const normalWage = Math.floor((normalWorkMinutes / 60) * hourlyWage);
   const overtimeWage = Math.floor((overtimeMinutes / 60) * overtimeWageRate);
-  const transportationFee = Number(emp.transportationFee ?? 0);
-  const adjustmentAmount = Number(emp.adjustmentAmount ?? 0);
-  const grossWage = normalWage + overtimeWage + transportationFee + adjustmentAmount;
+
+  // 交通費：有効な交通費設定があれば出勤日数×日額、なければ従業員マスタの値
+  const effectiveTransport = await getEffectiveTransportation(employeeId, midPoint);
+  const transportationFee = effectiveTransport
+    ? workDays * Number(effectiveTransport.dailyAmount)
+    : Number(emp.transportationFee ?? 0);
+
+  // 調整額（還付・追徴）：対象年月の未適用調整を取得
+  const pendingAdjustments = await getPendingAdjustments(employeeId, yearMonth);
+  let adjustmentAmount = 0;
+  let refundTotal = 0;
+  for (const adj of pendingAdjustments) {
+    if (adj.adjustmentType === "refund") {
+      refundTotal += Number(adj.amount);
+    } else {
+      adjustmentAmount += Number(adj.amount);
+    }
+  }
+
+  const grossWage = normalWage + overtimeWage + transportationFee;
 
   const residentTax = Number(emp.residentTax ?? 0);
-  const withholdingTax = Number(emp.incomeTax ?? 0);
   const employmentInsurance = Number(emp.employmentInsurance ?? 0);
   const healthInsurance = Number(emp.healthInsurance ?? 0);
   const pensionInsurance = Number(emp.pensionInsurance ?? 0);
+
+  // 源況徴収税：従業員の税設定に応じて自動計算または固定値
+  const taxSetting = await getEmployeeTaxSetting(employeeId);
+  let withholdingTax = 0;
+  if (taxSetting) {
+    if (taxSetting.useWithholdingTable) {
+      // 社保控除後の給与額（簡易計算：社保合計を差し引いた額）
+      const socialInsurance = employmentInsurance + healthInsurance + pensionInsurance;
+      const taxableWage = Math.max(0, grossWage - socialInsurance);
+      withholdingTax = await calculateWithholdingTax(taxableWage, taxSetting.dependents);
+    } else {
+      withholdingTax = Number(taxSetting.fixedWithholdingTax ?? 0);
+    }
+  } else {
+    withholdingTax = Number(emp.incomeTax ?? 0);
+  }
+
   const incomeTax = 0;
-  const refund = 0;
   const yearEndAdjustment = Number(emp.yearEndAdjustment ?? 0);
-  const totalDeduction = residentTax + withholdingTax + employmentInsurance + healthInsurance + pensionInsurance + incomeTax - refund - yearEndAdjustment;
+  const totalDeduction = residentTax + withholdingTax + employmentInsurance + healthInsurance + pensionInsurance + incomeTax + adjustmentAmount - refundTotal - yearEndAdjustment;
   const netWage = grossWage - totalDeduction;
+
+  // 適用済みにマーク（給与計算実行時）
+  for (const adj of pendingAdjustments) {
+    await markAdjustmentApplied(adj.id, yearMonth);
+  }
 
   return {
     employeeId,
@@ -460,10 +517,322 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
     healthInsurance,
     pensionInsurance,
     incomeTax,
-    refund,
+    refund: refundTotal,
     yearEndAdjustment,
     totalDeduction,
     netWage,
     isConfirmed: false,
   };
+}
+
+// ─── Wage Histories ──────────────────────────────────────────────────────────
+
+/** 従業員の時給履歴を取得（新しい順） */
+export async function getWageHistories(employeeId: number): Promise<WageHistory[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(wageHistories)
+    .where(eq(wageHistories.employeeId, employeeId))
+    .orderBy(desc(wageHistories.effectiveFrom));
+}
+
+/** 指定日時点で有効な時給を取得 */
+export async function getEffectiveWage(employeeId: number, targetDate: Date): Promise<WageHistory | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const results = await db
+    .select()
+    .from(wageHistories)
+    .where(
+      and(
+        eq(wageHistories.employeeId, employeeId),
+        lte(wageHistories.effectiveFrom, targetDate)
+      )
+    )
+    .orderBy(desc(wageHistories.effectiveFrom))
+    .limit(1);
+  return results[0] ?? null;
+}
+
+/** 時給履歴を追加 */
+export async function addWageHistory(data: {
+  employeeId: number;
+  wageType: "hourly" | "monthly";
+  hourlyWage: number;
+  overtimeWageRate: number;
+  effectiveFrom: string;
+  note?: string;
+  createdBy?: number;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(wageHistories).values({
+    employeeId: data.employeeId,
+    wageType: data.wageType,
+    hourlyWage: String(data.hourlyWage),
+    overtimeWageRate: String(data.overtimeWageRate),
+    effectiveFrom: new Date(data.effectiveFrom),
+    note: data.note ?? null,
+    createdBy: data.createdBy ?? null,
+  });
+}
+
+// ─── Transportation Settings ─────────────────────────────────────────────────
+
+/** 従業員の交通費設定を取得（新しい順） */
+export async function getTransportationSettings(employeeId: number): Promise<TransportationSetting[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(transportationSettings)
+    .where(eq(transportationSettings.employeeId, employeeId))
+    .orderBy(desc(transportationSettings.effectiveFrom));
+}
+
+/** 指定日時点で有効な交通費設定を取得 */
+export async function getEffectiveTransportation(employeeId: number, targetDate: Date): Promise<TransportationSetting | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const results = await db
+    .select()
+    .from(transportationSettings)
+    .where(
+      and(
+        eq(transportationSettings.employeeId, employeeId),
+        lte(transportationSettings.effectiveFrom, targetDate)
+      )
+    )
+    .orderBy(desc(transportationSettings.effectiveFrom))
+    .limit(1);
+  return results[0] ?? null;
+}
+
+/** 交通費設定を追加・更新 */
+export async function upsertTransportationSetting(data: {
+  employeeId: number;
+  distanceKm: number;
+  dailyAmount: number;
+  effectiveFrom: string;
+  note?: string;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  // 同じ日付のレコードがあれば更新、なければ挿入
+  const existing = await db
+    .select()
+    .from(transportationSettings)
+    .where(
+      and(
+        eq(transportationSettings.employeeId, data.employeeId),
+        eq(transportationSettings.effectiveFrom, new Date(data.effectiveFrom))
+      )
+    )
+    .limit(1);
+  
+  if (existing.length > 0) {
+    await db
+      .update(transportationSettings)
+      .set({
+        distanceKm: String(data.distanceKm),
+        dailyAmount: String(data.dailyAmount),
+        note: data.note ?? null,
+      })
+      .where(eq(transportationSettings.id, existing[0].id));
+  } else {
+    await db.insert(transportationSettings).values({
+      employeeId: data.employeeId,
+      distanceKm: String(data.distanceKm),
+      dailyAmount: String(data.dailyAmount),
+      effectiveFrom: new Date(data.effectiveFrom),
+      note: data.note ?? null,
+    });
+  }
+}
+
+// ─── Payroll Adjustments ─────────────────────────────────────────────────────
+
+/** 従業員の給与調整（還付・追徴）一覧を取得 */
+export async function getPayrollAdjustments(employeeId: number): Promise<PayrollAdjustment[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(payrollAdjustments)
+    .where(eq(payrollAdjustments.employeeId, employeeId))
+    .orderBy(desc(payrollAdjustments.createdAt));
+}
+
+/** 特定月の未適用調整を取得 */
+export async function getPendingAdjustments(employeeId: number, yearMonth: string): Promise<PayrollAdjustment[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(payrollAdjustments)
+    .where(
+      and(
+        eq(payrollAdjustments.employeeId, employeeId),
+        eq(payrollAdjustments.targetYearMonth, yearMonth),
+        sql`${payrollAdjustments.appliedYearMonth} IS NULL`
+      )
+    );
+}
+
+/** 給与調整を追加 */
+export async function addPayrollAdjustment(data: {
+  employeeId: number;
+  adjustmentType: "refund" | "surcharge";
+  amount: number;
+  reason: string;
+  targetYearMonth: string;
+  createdBy?: number;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(payrollAdjustments).values({
+    ...data,
+    amount: String(data.amount),
+  });
+}
+
+/** 給与調整を適用済みにマーク */
+export async function markAdjustmentApplied(adjustmentId: number, appliedYearMonth: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(payrollAdjustments)
+    .set({ appliedYearMonth })
+    .where(eq(payrollAdjustments.id, adjustmentId));
+}
+
+/** 給与調整を削除（未適用のみ） */
+export async function deletePayrollAdjustment(adjustmentId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .delete(payrollAdjustments)
+    .where(
+      and(
+        eq(payrollAdjustments.id, adjustmentId),
+        sql`${payrollAdjustments.appliedYearMonth} IS NULL`
+      )
+    );
+}
+
+// ─── Withholding Tax Table ────────────────────────────────────────────────────
+
+/**
+ * 月額給与と扶養人数から源泉徴収税額を計算する
+ * @param grossWage 社会保険料等控除後の月額給与
+ * @param dependents 扶養親族等の数
+ * @param fiscalYear 適用年度（省略時は最新年度を使用）
+ */
+export async function calculateWithholdingTax(
+  grossWage: number,
+  dependents: number,
+  fiscalYear?: number
+): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+
+  // 最新の年度を取得
+  let year = fiscalYear;
+  if (!year) {
+    const latest = await db
+      .select({ fiscalYear: withholdingTaxTable.fiscalYear })
+      .from(withholdingTaxTable)
+      .orderBy(desc(withholdingTaxTable.fiscalYear))
+      .limit(1);
+    year = latest[0]?.fiscalYear ?? 2025;
+  }
+
+  // 88000円未満は3.063%
+  if (grossWage < 88000) {
+    return Math.floor(grossWage * 0.03063);
+  }
+
+  // 税額表から該当行を検索
+  const rows = await db
+    .select()
+    .from(withholdingTaxTable)
+    .where(
+      and(
+        eq(withholdingTaxTable.tableType, "monthly"),
+        eq(withholdingTaxTable.fiscalYear, year),
+        lte(withholdingTaxTable.minWage, grossWage),
+        gte(withholdingTaxTable.maxWage, grossWage + 1) // maxWage > grossWage
+      )
+    )
+    .limit(1);
+
+  if (rows.length === 0) {
+    // 740000円以上は別途計算（簡易計算）
+    // 実際の税額表では740000円以上は別の計算式が必要
+    // ここでは近似値として最後の行の値を使用
+    const lastRow = await db
+      .select()
+      .from(withholdingTaxTable)
+      .where(
+        and(
+          eq(withholdingTaxTable.tableType, "monthly"),
+          eq(withholdingTaxTable.fiscalYear, year)
+        )
+      )
+      .orderBy(desc(withholdingTaxTable.minWage))
+      .limit(1);
+    
+    if (lastRow.length === 0) return 0;
+    const dep = Math.min(dependents, 7);
+    const depKey = dep >= 7 ? "dependents7plus" : (`dependents${dep}` as keyof typeof lastRow[0]);
+    return Number(lastRow[0][depKey]) ?? 0;
+  }
+
+  const row = rows[0];
+  const dep = Math.min(dependents, 7);
+  const depKey = dep >= 7 ? "dependents7plus" : (`dependents${dep}` as keyof typeof row);
+  return Number(row[depKey]) ?? 0;
+}
+
+// ─── Employee Tax Settings ────────────────────────────────────────────────────
+
+/** 従業員の税設定を取得 */
+export async function getEmployeeTaxSetting(employeeId: number): Promise<EmployeeTaxSetting | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const results = await db
+    .select()
+    .from(employeeTaxSettings)
+    .where(eq(employeeTaxSettings.employeeId, employeeId))
+    .limit(1);
+  return results[0] ?? null;
+}
+
+/** 従業員の税設定を保存 */
+export async function upsertEmployeeTaxSetting(data: {
+  employeeId: number;
+  dependents: number;
+  useWithholdingTable: boolean;
+  fixedWithholdingTax: number;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await getEmployeeTaxSetting(data.employeeId);
+  if (existing) {
+    await db
+      .update(employeeTaxSettings)
+      .set({
+        dependents: data.dependents,
+        useWithholdingTable: data.useWithholdingTable,
+        fixedWithholdingTax: String(data.fixedWithholdingTax),
+      })
+      .where(eq(employeeTaxSettings.employeeId, data.employeeId));
+  } else {
+    await db.insert(employeeTaxSettings).values({
+      ...data,
+      fixedWithholdingTax: String(data.fixedWithholdingTax),
+    });
+  }
 }

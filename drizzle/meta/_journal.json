@@ -15,6 +15,13 @@
       "when": 1771655399960,
       "tag": "0001_organic_lyja",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1771894898815,
+      "tag": "0002_clear_skin",
+      "breakpoints": true
     }
   ]
 }
