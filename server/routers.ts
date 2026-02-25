@@ -40,6 +40,10 @@ import {
   getEmployeeTaxSetting,
   upsertEmployeeTaxSetting,
   calculateWithholdingTax,
+  getResidentTaxSetting,
+  upsertResidentTaxSetting,
+  getEmploymentInsuranceSetting,
+  upsertEmploymentInsuranceSetting,
 } from "./db";
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
@@ -631,6 +635,53 @@ export const appRouter = router({
       .input(z.object({ id: z.number(), appliedYearMonth: z.string() }))
       .mutation(async ({ input }) => {
         await markAdjustmentApplied(input.id, input.appliedYearMonth);
+        return { success: true };
+      }),
+  }),
+  // ─── 市県民税設定 ─────────────────────────────────────────────────────────────────────
+  residentTax: router({
+    /** 市県民税設定を取得 */
+    get: protectedProcedure
+      .input(z.object({ employeeId: z.number() }))
+      .query(async ({ input }) => {
+        return getResidentTaxSetting(input.employeeId);
+      }),
+    /** 市県民税設定をupsert */
+    upsert: adminProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          monthlyAmount: z.number().min(0),
+          effectiveFrom: z.string().regex(/^\d{4}-\d{2}$/),
+          note: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await upsertResidentTaxSetting(input);
+        return { success: true };
+      }),
+  }),
+  // ─── 雇用保険設定 ─────────────────────────────────────────────────────────────────────
+  employmentInsurance: router({
+    /** 雇用保険設定を取得 */
+    get: protectedProcedure
+      .input(z.object({ employeeId: z.number() }))
+      .query(async ({ input }) => {
+        return getEmploymentInsuranceSetting(input.employeeId);
+      }),
+    /** 雇用保険設定をupsert */
+    upsert: adminProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          isApplicable: z.boolean(),
+          calculationType: z.enum(["rate", "fixed"]),
+          rate: z.number().min(0).max(1),
+          fixedAmount: z.number().min(0),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await upsertEmploymentInsuranceSetting(input);
         return { success: true };
       }),
   }),

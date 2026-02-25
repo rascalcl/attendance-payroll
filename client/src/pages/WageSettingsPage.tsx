@@ -644,7 +644,204 @@ function AdjustmentsTab({ employeeId }: { employeeId: number }) {
   );
 }
 
-/// ─── 年末調整タブ ─────────────────────────────────────────────────────────────
+/// // ─── 市県民税タブ ─────────────────────────────────────────────────────
+function ResidentTaxTab({ employeeId }: { employeeId: number }) {
+  const utils = trpc.useUtils();
+  const { data: setting } = trpc.residentTax.get.useQuery({ employeeId });
+  const currentYearMonth = new Date().toISOString().slice(0, 7);
+  const [form, setForm] = useState({
+    monthlyAmount: setting ? String(setting.monthlyAmount) : "",
+    effectiveFrom: setting ? setting.effectiveFrom : currentYearMonth,
+    note: setting?.note ?? "",
+  });
+
+  const upsert = trpc.residentTax.upsert.useMutation({
+    onSuccess: () => {
+      toast.success("市県民税設定を保存しました");
+      utils.residentTax.get.invalidate({ employeeId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        市県民税（住民税）は毎年6月に更新される月額固定の控除です。従業員ごとに正確な金額を設定してください。
+      </p>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">市県民税設定</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {setting && (
+            <div className="p-3 bg-muted rounded-lg text-sm">
+              <div className="text-muted-foreground">現在の設定</div>
+              <div className="font-semibold">月額 ¥{Number(setting.monthlyAmount).toLocaleString()}（{setting.effectiveFrom}から適用）</div>
+              {setting.note && <div className="text-muted-foreground">{setting.note}</div>}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>月額住民税（円）</Label>
+              <Input
+                type="number"
+                value={form.monthlyAmount}
+                onChange={(e) => setForm({ ...form, monthlyAmount: e.target.value })}
+                placeholder="例: 8500"
+              />
+            </div>
+            <div>
+              <Label>適用開始年月</Label>
+              <Input
+                type="month"
+                value={form.effectiveFrom}
+                onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })}
+              />
+            </div>
+          </div>
+          <div>
+            <Label>備考（任意）</Label>
+            <Input
+              value={form.note}
+              onChange={(e) => setForm({ ...form, note: e.target.value })}
+              placeholder="例: 令和8年度分"
+            />
+          </div>
+          <Button
+            onClick={() =>
+              upsert.mutate({
+                employeeId,
+                monthlyAmount: Number(form.monthlyAmount) || 0,
+                effectiveFrom: form.effectiveFrom,
+                note: form.note || undefined,
+              })
+            }
+            disabled={upsert.isPending}
+          >
+            {upsert.isPending ? "保存中..." : "保存"}
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── 雇用保険タブ ─────────────────────────────────────────────────────
+function EmploymentInsuranceTab({ employeeId }: { employeeId: number }) {
+  const utils = trpc.useUtils();
+  const { data: setting } = trpc.employmentInsurance.get.useQuery({ employeeId });
+  const [form, setForm] = useState({
+    isApplicable: setting?.isApplicable ?? true,
+    calculationType: (setting?.calculationType ?? "rate") as "rate" | "fixed",
+    rate: setting ? String(setting.rate) : "0.006",
+    fixedAmount: setting ? String(setting.fixedAmount) : "0",
+  });
+
+  const upsert = trpc.employmentInsurance.upsert.useMutation({
+    onSuccess: () => {
+      toast.success("雇用保険設定を保存しました");
+      utils.employmentInsurance.get.invalidate({ employeeId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        雇用保険料の適用有無と計算方式を設定します。料率計算の場合、総支給額×料率で自動計算されます。
+      </p>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">雇用保険設定</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {setting && (
+            <div className="p-3 bg-muted rounded-lg text-sm">
+              <div className="text-muted-foreground">現在の設定</div>
+              <div className="font-semibold">
+                {!setting.isApplicable ? "適用なし" :
+                  setting.calculationType === "rate"
+                    ? `料率 ${(Number(setting.rate) * 100).toFixed(2)}%（総支給額×${Number(setting.rate)}）`
+                    : `固定額 ¥${Number(setting.fixedAmount).toLocaleString()}`
+                }
+              </div>
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            <div>
+              <Label>雇用保険を適用する</Label>
+              <p className="text-xs text-muted-foreground">OFFにすると控除されません</p>
+            </div>
+            <Switch
+              checked={form.isApplicable}
+              onCheckedChange={(v) => setForm({ ...form, isApplicable: v })}
+            />
+          </div>
+          {form.isApplicable && (
+            <>
+              <div>
+                <Label>計算方式</Label>
+                <Select
+                  value={form.calculationType}
+                  onValueChange={(v) => setForm({ ...form, calculationType: v as "rate" | "fixed" })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="rate">料率計算（総支給額×料率）</SelectItem>
+                    <SelectItem value="fixed">固定額</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {form.calculationType === "rate" ? (
+                <div>
+                  <Label>料率（例: 0.006 = 0.6%）</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={form.rate}
+                    onChange={(e) => setForm({ ...form, rate: e.target.value })}
+                    placeholder="0.006"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    令和7年度の雇用保険料（被保険者負担分）: 一般0.6%、建設業0.7%、農林漁業0.7%
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <Label>固定額（円）</Label>
+                  <Input
+                    type="number"
+                    value={form.fixedAmount}
+                    onChange={(e) => setForm({ ...form, fixedAmount: e.target.value })}
+                    placeholder="例: 1200"
+                  />
+                </div>
+              )}
+            </>
+          )}
+          <Button
+            onClick={() =>
+              upsert.mutate({
+                employeeId,
+                isApplicable: form.isApplicable,
+                calculationType: form.calculationType,
+                rate: Number(form.rate) || 0.006,
+                fixedAmount: Number(form.fixedAmount) || 0,
+              })
+            }
+            disabled={upsert.isPending}
+          >
+            {upsert.isPending ? "保存中..." : "保存"}
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/// ─── 年末調整タブ ─────────────────────────────────────────────────────
 function YearEndAdjustmentTab() {
   const employees = trpc.employees.list.useQuery();
   const utils = trpc.useUtils();
@@ -784,7 +981,9 @@ export default function WageSettingsPage() {
           <TabsTrigger value="wage" className="flex-1 min-w-[4rem]">時給履歴</TabsTrigger>
           <TabsTrigger value="transport" className="flex-1 min-w-[4rem]">交通費</TabsTrigger>
           <TabsTrigger value="tax" className="flex-1 min-w-[4rem]">源泉徴収</TabsTrigger>
-          <TabsTrigger value="adjustments" className="flex-1 min-w-[4rem]">還付・追徴</TabsTrigger>
+          <TabsTrigger value="residenttax" className="flex-1 min-w-[4rem]">市県民税</TabsTrigger>
+          <TabsTrigger value="empinsurance" className="flex-1 min-w-[4rem]">雇用保険</TabsTrigger>
+          <TabsTrigger value="adjustments" className="flex-1 min-w-[4rem]">還付・追彴</TabsTrigger>
           <TabsTrigger value="yearend" className="flex-1 min-w-[4rem]">年末調整</TabsTrigger>
         </TabsList>
         <TabsContent value="wage" className="mt-4">
@@ -798,6 +997,14 @@ export default function WageSettingsPage() {
         <TabsContent value="tax" className="mt-4">
           <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
           {selectedEmployeeId ? <WithholdingTaxTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
+        </TabsContent>
+        <TabsContent value="residenttax" className="mt-4">
+          <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
+          {selectedEmployeeId ? <ResidentTaxTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
+        </TabsContent>
+        <TabsContent value="empinsurance" className="mt-4">
+          <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
+          {selectedEmployeeId ? <EmploymentInsuranceTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
         </TabsContent>
         <TabsContent value="adjustments" className="mt-4">
           <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />

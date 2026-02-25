@@ -21,6 +21,10 @@ import {
   TransportationSetting,
   PayrollAdjustment,
   EmployeeTaxSetting,
+  employeeResidentTaxSettings,
+  EmployeeResidentTaxSetting,
+  employeeEmploymentInsuranceSettings,
+  EmployeeEmploymentInsuranceSetting,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -481,13 +485,26 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
   }
 
   const grossWage = normalWage + overtimeWage + transportationFee;
-
-  const residentTax = Number(emp.residentTax ?? 0);
-  const employmentInsurance = Number(emp.employmentInsurance ?? 0);
+  // 市県民税：専用設定テーブルがあればそちらを優先、なければ従業員マスタ
+  const residentTaxSetting = await getResidentTaxSetting(employeeId);
+  const residentTax = residentTaxSetting
+    ? Number(residentTaxSetting.monthlyAmount)
+    : Number(emp.residentTax ?? 0);
+  // 雇用保険：専用設定テーブルがあればそちらを優先
+  const empInsuranceSetting = await getEmploymentInsuranceSetting(employeeId);
+  let employmentInsurance = Number(emp.employmentInsurance ?? 0);
+  if (empInsuranceSetting) {
+    if (!empInsuranceSetting.isApplicable) {
+      employmentInsurance = 0;
+    } else if (empInsuranceSetting.calculationType === "rate") {
+      employmentInsurance = Math.floor(grossWage * Number(empInsuranceSetting.rate));
+    } else {
+      employmentInsurance = Number(empInsuranceSetting.fixedAmount);
+    }
+  }
   const healthInsurance = Number(emp.healthInsurance ?? 0);
   const pensionInsurance = Number(emp.pensionInsurance ?? 0);
-
-  // 源況徴収税：従業員の税設定に応じて自動計算または固定値
+  // 源泉徴収税：従業員の税設定に応じて自動計算または固定値
   const taxSetting = await getEmployeeTaxSetting(employeeId);
   let withholdingTax = 0;
   if (taxSetting) {
@@ -908,4 +925,91 @@ export async function bulkAddYearEndAdjustments(
       reason: "年末調整",
     }))
   );
+}
+
+// ─── 市県民税設定 ─────────────────────────────────────────────────────────────
+/** 従業員の市県民税設定を取得 */
+export async function getResidentTaxSetting(employeeId: number): Promise<EmployeeResidentTaxSetting | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(employeeResidentTaxSettings)
+    .where(eq(employeeResidentTaxSettings.employeeId, employeeId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** 従業員の市県民税設定をupsert */
+export async function upsertResidentTaxSetting(data: {
+  employeeId: number;
+  monthlyAmount: number;
+  effectiveFrom: string;
+  note?: string;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await getResidentTaxSetting(data.employeeId);
+  if (existing) {
+    await db
+      .update(employeeResidentTaxSettings)
+      .set({
+        monthlyAmount: String(data.monthlyAmount),
+        effectiveFrom: data.effectiveFrom,
+        note: data.note ?? null,
+      })
+      .where(eq(employeeResidentTaxSettings.employeeId, data.employeeId));
+  } else {
+    await db.insert(employeeResidentTaxSettings).values({
+      employeeId: data.employeeId,
+      monthlyAmount: String(data.monthlyAmount),
+      effectiveFrom: data.effectiveFrom,
+      note: data.note ?? null,
+    });
+  }
+}
+
+// ─── 雇用保険設定 ─────────────────────────────────────────────────────────────
+/** 従業員の雇用保険設定を取得 */
+export async function getEmploymentInsuranceSetting(employeeId: number): Promise<EmployeeEmploymentInsuranceSetting | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(employeeEmploymentInsuranceSettings)
+    .where(eq(employeeEmploymentInsuranceSettings.employeeId, employeeId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** 従業員の雇用保険設定をupsert */
+export async function upsertEmploymentInsuranceSetting(data: {
+  employeeId: number;
+  isApplicable: boolean;
+  calculationType: "rate" | "fixed";
+  rate: number;
+  fixedAmount: number;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await getEmploymentInsuranceSetting(data.employeeId);
+  if (existing) {
+    await db
+      .update(employeeEmploymentInsuranceSettings)
+      .set({
+        isApplicable: data.isApplicable,
+        calculationType: data.calculationType,
+        rate: String(data.rate),
+        fixedAmount: String(data.fixedAmount),
+      })
+      .where(eq(employeeEmploymentInsuranceSettings.employeeId, data.employeeId));
+  } else {
+    await db.insert(employeeEmploymentInsuranceSettings).values({
+      employeeId: data.employeeId,
+      isApplicable: data.isApplicable,
+      calculationType: data.calculationType,
+      rate: String(data.rate),
+      fixedAmount: String(data.fixedAmount),
+    });
+  }
 }
