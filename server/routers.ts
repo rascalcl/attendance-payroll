@@ -117,6 +117,8 @@ export const appRouter = router({
           hourlyWage: z.number().optional(),
           overtimeWage: z.number().optional(),
           transportationFee: z.number().optional(),
+          transportationDailyAmount: z.number().optional(),
+          dependents: z.number().optional(),
           incomeTax: z.number().optional(),
           residentTax: z.number().optional(),
           employmentInsurance: z.number().optional(),
@@ -127,8 +129,8 @@ export const appRouter = router({
           userId: z.number().optional(),
         })
       )
-      .mutation(async ({ input }) => {
-        await createEmployee({
+      .mutation(async ({ ctx, input }) => {
+        const emp = await createEmployee({
           ...input,
           hourlyWage: input.hourlyWage ? String(input.hourlyWage) : "1000",
           overtimeWage: input.overtimeWage ? String(input.overtimeWage) : "1250",
@@ -141,6 +143,37 @@ export const appRouter = router({
           adjustmentAmount: input.adjustmentAmount ? String(input.adjustmentAmount) : "0",
           yearEndAdjustment: input.yearEndAdjustment ? String(input.yearEndAdjustment) : "0",
         });
+        // 時給履歴の初期レコードを自動作成
+        if (emp && (input.hourlyWage || input.overtimeWage)) {
+          await addWageHistory({
+            employeeId: emp.id,
+            wageType: "hourly",
+            hourlyWage: input.hourlyWage ?? 1000,
+            overtimeWageRate: input.overtimeWage ? (input.overtimeWage / (input.hourlyWage ?? 1000)) : 1.25,
+            effectiveFrom: new Date().toISOString().split("T")[0],
+            note: "初期設定",
+            createdBy: ctx.user.id,
+          });
+        }
+        // 交通費設定の初期レコードを自動作成
+        if (emp && input.transportationDailyAmount) {
+          await upsertTransportationSetting({
+            employeeId: emp.id,
+            distanceKm: 0,
+            dailyAmount: input.transportationDailyAmount,
+            effectiveFrom: new Date().toISOString().split("T")[0],
+            note: "初期設定",
+          });
+        }
+        // 扶養人数（源況徴収設定）の初期レコードを自動作成
+        if (emp && input.dependents !== undefined) {
+          await upsertEmployeeTaxSetting({
+            employeeId: emp.id,
+            dependents: input.dependents,
+            useWithholdingTable: true,
+            fixedWithholdingTax: 0,
+          });
+        }
         return { success: true };
       }),
 
@@ -513,6 +546,7 @@ export const appRouter = router({
           employeeId: z.number(),
           distanceKm: z.number().min(0),
           dailyAmount: z.number().min(0),
+          calculationType: z.enum(["daily", "monthly"]).default("daily"),
           effectiveFrom: z.string(), // YYYY-MM-DD
           note: z.string().optional(),
         })

@@ -22,6 +22,20 @@
       "when": 1771894898815,
       "tag": "0002_clear_skin",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1771914899962,
+      "tag": "0003_pink_black_bolt",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1771978418143,
+      "tag": "0004_black_supreme_intelligence",
+      "breakpoints": true
     }
   ]
 }

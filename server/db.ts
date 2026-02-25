@@ -129,7 +129,10 @@ export async function getEmployeeByUserId(userId: number) {
 export async function createEmployee(data: InsertEmployee) {
   const db = await getDb();
   if (!db) return;
-  await db.insert(employees).values(data);
+  const result = await db.insert(employees).values(data);
+  // 従業員コードで従業員を取得して返却
+  const created = await db.select().from(employees).where(eq(employees.employeeCode, data.employeeCode)).limit(1);
+  return created[0] ?? null;
 }
 
 export async function updateEmployee(id: number, data: Partial<InsertEmployee>) {
@@ -327,13 +330,20 @@ export async function upsertPayrollRecord(data: {
   yearEndAdjustment: number;
   totalDeduction: number;
   netWage: number;
-  isConfirmed: boolean;
+  isConfirmed?: boolean;
+  transportationNote?: string;
+  withholdingNote?: string;
+  adjustmentNote?: string;
 }) {
   const db = await getDb();
   if (!db) return;
 
   const strData = {
-    ...data,
+    employeeId: data.employeeId,
+    yearMonth: data.yearMonth,
+    workDays: data.workDays,
+    normalWorkMinutes: data.normalWorkMinutes,
+    overtimeMinutes: data.overtimeMinutes,
     hourlyWage: String(data.hourlyWage),
     normalWage: String(data.normalWage),
     overtimeWage: String(data.overtimeWage),
@@ -350,8 +360,10 @@ export async function upsertPayrollRecord(data: {
     yearEndAdjustment: String(data.yearEndAdjustment),
     totalDeduction: String(data.totalDeduction),
     netWage: String(data.netWage),
+    transportationNote: data.transportationNote ?? null,
+    withholdingNote: data.withholdingNote ?? null,
+    adjustmentNote: data.adjustmentNote ?? null,
   };
-
   const existing = await db
     .select()
     .from(payrollRecords)
@@ -451,7 +463,9 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
   // 交通費：有効な交通費設定があれば出勤日数×日額、なければ従業員マスタの値
   const effectiveTransport = await getEffectiveTransportation(employeeId, midPoint);
   const transportationFee = effectiveTransport
-    ? workDays * Number(effectiveTransport.dailyAmount)
+    ? effectiveTransport.calculationType === "monthly"
+      ? Number(effectiveTransport.dailyAmount) // 月額固定
+      : workDays * Number(effectiveTransport.dailyAmount) // 日額×出勤日数
     : Number(emp.transportationFee ?? 0);
 
   // 調整額（還付・追徴）：対象年月の未適用調整を取得
@@ -499,6 +513,38 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
     await markAdjustmentApplied(adj.id, yearMonth);
   }
 
+  // 内訳メモの生成
+  let transportationNote = "";
+  if (effectiveTransport) {
+    if (effectiveTransport.calculationType === "monthly") {
+      transportationNote = `月額固定 ¥${Number(effectiveTransport.dailyAmount).toLocaleString()}`;
+    } else {
+      transportationNote = `${workDays}日 × ¥${Number(effectiveTransport.dailyAmount).toLocaleString()}`;
+    }
+  } else if (Number(emp.transportationFee ?? 0) > 0) {
+    transportationNote = `従業員マスタ設定値（固定）`;
+  }
+
+  let withholdingNote = "";
+  if (taxSetting) {
+    if (taxSetting.useWithholdingTable) {
+      withholdingNote = `令和7年分源況徴収税額表 扶養${taxSetting.dependents}人`;
+    } else {
+      withholdingNote = `固定額設定`;
+    }
+  } else {
+    withholdingNote = `従業員マスタ設定値（固定）`;
+  }
+
+  let adjustmentNote = "";
+  if (pendingAdjustments.length > 0) {
+    const parts = pendingAdjustments.map((adj) => {
+      const typeLabel = adj.adjustmentType === "refund" ? "還付" : "追徴";
+      return `${typeLabel}: ¥${Number(adj.amount).toLocaleString()} (${adj.reason})`;
+    });
+    adjustmentNote = parts.join(" / ");
+  }
+
   return {
     employeeId,
     yearMonth,
@@ -522,6 +568,9 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
     totalDeduction,
     netWage,
     isConfirmed: false,
+    transportationNote,
+    withholdingNote,
+    adjustmentNote,
   };
 }
 
@@ -615,6 +664,7 @@ export async function upsertTransportationSetting(data: {
   employeeId: number;
   distanceKm: number;
   dailyAmount: number;
+  calculationType?: "daily" | "monthly";
   effectiveFrom: string;
   note?: string;
 }) {
@@ -638,6 +688,7 @@ export async function upsertTransportationSetting(data: {
       .set({
         distanceKm: String(data.distanceKm),
         dailyAmount: String(data.dailyAmount),
+        calculationType: data.calculationType ?? "daily",
         note: data.note ?? null,
       })
       .where(eq(transportationSettings.id, existing[0].id));
@@ -646,6 +697,7 @@ export async function upsertTransportationSetting(data: {
       employeeId: data.employeeId,
       distanceKm: String(data.distanceKm),
       dailyAmount: String(data.dailyAmount),
+      calculationType: data.calculationType ?? "daily",
       effectiveFrom: new Date(data.effectiveFrom),
       note: data.note ?? null,
     });

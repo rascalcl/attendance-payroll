@@ -121,6 +121,10 @@ export const payrollRecords = mysqlTable("payroll_records", {
   totalDeduction: decimal("totalDeduction", { precision: 10, scale: 2 }).default("0").notNull(),
   netWage: decimal("netWage", { precision: 10, scale: 2 }).default("0").notNull(),
   isConfirmed: boolean("isConfirmed").default(false).notNull(),
+  // 内訳メモ（計算根拠を保存）
+  transportationNote: text("transportationNote"), // 例: "22日 × ¥500"
+  withholdingNote: text("withholdingNote"), // 例: "令和7年分税額表 扶養0人"
+  adjustmentNote: text("adjustmentNote"), // 例: "還付: 2026-01分 ¥3,000 (年末調整)"
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -155,7 +159,8 @@ export const transportationSettings = mysqlTable("transportation_settings", {
   id: int("id").autoincrement().primaryKey(),
   employeeId: int("employeeId").notNull().references(() => employees.id),
   distanceKm: decimal("distanceKm", { precision: 6, scale: 1 }).notNull(), // 片道距離（km）
-  dailyAmount: decimal("dailyAmount", { precision: 10, scale: 2 }).notNull(), // 1日あたりの交通費
+  dailyAmount: decimal("dailyAmount", { precision: 10, scale: 2 }).notNull(), // 1日あたりの交通費（daily時）または月額固定額（monthly時）
+  calculationType: mysqlEnum("calculationType", ["daily", "monthly"]).default("daily").notNull(), // daily=日額×出勤日数, monthly=月額固定
   effectiveFrom: date("effectiveFrom").notNull(),
   note: text("note"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

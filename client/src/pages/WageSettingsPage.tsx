@@ -217,6 +217,7 @@ function TransportationTab({ employeeId }: { employeeId: number }) {
   const [form, setForm] = useState({
     distanceKm: "",
     dailyAmount: "",
+    calculationType: "daily" as "daily" | "monthly",
     effectiveFrom: format(new Date(), "yyyy-MM-dd"),
     note: "",
   });
@@ -231,11 +232,12 @@ function TransportationTab({ employeeId }: { employeeId: number }) {
   });
 
   const handleSubmit = () => {
-    if (!form.dailyAmount) return toast.error("日額を入力してください");
+    if (!form.dailyAmount) return toast.error(form.calculationType === "daily" ? "日額を入力してください" : "月額を入力してください");
     upsert.mutate({
       employeeId,
       distanceKm: Number(form.distanceKm) || 0,
       dailyAmount: Number(form.dailyAmount),
+      calculationType: form.calculationType,
       effectiveFrom: form.effectiveFrom,
       note: form.note || undefined,
     });
@@ -244,7 +246,7 @@ function TransportationTab({ employeeId }: { employeeId: number }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        交通費は「1日あたりの金額 × 出勤日数」で自動計算されます。距離に応じた日額を設定してください。
+        交通費の計算方式を選択してください。「日額×出勤日数」または「月額固定」から選べます。
       </p>
 
       <Card>
@@ -252,6 +254,33 @@ function TransportationTab({ employeeId }: { employeeId: number }) {
           <CardTitle className="text-base">新しい交通費設定を追加</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div>
+            <Label className="text-sm font-medium">計算方式</Label>
+            <div className="flex gap-6 mt-2">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="calculationType"
+                  value="daily"
+                  checked={form.calculationType === "daily"}
+                  onChange={() => setForm({ ...form, calculationType: "daily" })}
+                  className="accent-primary"
+                />
+                <span className="text-sm">日額 × 出勤日数</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="calculationType"
+                  value="monthly"
+                  checked={form.calculationType === "monthly"}
+                  onChange={() => setForm({ ...form, calculationType: "monthly" })}
+                  className="accent-primary"
+                />
+                <span className="text-sm">月額固定</span>
+              </label>
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>距離（km）</Label>
@@ -264,12 +293,12 @@ function TransportationTab({ employeeId }: { employeeId: number }) {
               />
             </div>
             <div>
-              <Label>1日あたりの金額（円）</Label>
+              <Label>{form.calculationType === "daily" ? "1日あたりの金額（円）" : "月額（円）"}</Label>
               <Input
                 type="number"
                 value={form.dailyAmount}
                 onChange={(e) => setForm({ ...form, dailyAmount: e.target.value })}
-                placeholder="例: 500"
+                placeholder={form.calculationType === "daily" ? "例: 500" : "例: 10000"}
               />
             </div>
           </div>
@@ -308,7 +337,10 @@ function TransportationTab({ employeeId }: { employeeId: number }) {
                 <div className="flex justify-between items-center">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold">¥{Number(s.dailyAmount).toLocaleString()}/日</span>
+                      <span className="font-semibold">
+                        ¥{Number(s.dailyAmount).toLocaleString()}
+                        {s.calculationType === "monthly" ? "/月（固定）" : "/日"}
+                      </span>
                       {i === 0 && <Badge variant="default" className="text-xs">現在適用中</Badge>}
                     </div>
                     <div className="text-sm text-muted-foreground">

@@ -21,6 +21,8 @@ interface EmployeeForm {
   hourlyWage: number;
   overtimeWage: number;
   transportationFee: number;
+  transportationDailyAmount: number;
+  dependents: number;
   incomeTax: number;
   residentTax: number;
   employmentInsurance: number;
@@ -40,6 +42,8 @@ const defaultForm: EmployeeForm = {
   hourlyWage: 1000,
   overtimeWage: 1250,
   transportationFee: 0,
+  transportationDailyAmount: 0,
+  dependents: 0,
   incomeTax: 0,
   residentTax: 0,
   employmentInsurance: 0,
@@ -164,6 +168,8 @@ export default function EmployeesPage() {
       hourlyWage: Number(emp.hourlyWage ?? 1000),
       overtimeWage: Number(emp.overtimeWage ?? 1250),
       transportationFee: Number(emp.transportationFee ?? 0),
+      transportationDailyAmount: 0,
+      dependents: 0,
       incomeTax: Number(emp.incomeTax ?? 0),
       residentTax: Number(emp.residentTax ?? 0),
       employmentInsurance: Number(emp.employmentInsurance ?? 0),
@@ -369,14 +375,13 @@ export default function EmployeesPage() {
                 {[
                   { label: "時給 (円)", key: "hourlyWage" },
                   { label: "残業単価 (円)", key: "overtimeWage" },
-                  { label: "交通費 (円)", key: "transportationFee" },
+                  { label: "交通費日額 (円/日)", key: "transportationDailyAmount" },
+                  { label: "扶養人数 (人)", key: "dependents" },
                   { label: "市県民税 (円)", key: "residentTax" },
-                  { label: "源泉徴収税 (円)", key: "incomeTax" },
-                  { label: "雇用保険 (円)", key: "employmentInsurance" },
+                  { label: "集用保険 (円)", key: "employmentInsurance" },
                   { label: "健康保険 (円)", key: "healthInsurance" },
-                  { label: "厚生年金 (円)", key: "pensionInsurance" },
+                  { label: "厉生年金 (円)", key: "pensionInsurance" },
                   { label: "調整金 (円)", key: "adjustmentAmount" },
-                  { label: "年末調整 (円)", key: "yearEndAdjustment" },
                 ].map(({ label, key }) => (
                   <div key={key} className="space-y-1">
                     <Label className="text-xs">{label}</Label>
@@ -388,6 +393,7 @@ export default function EmployeesPage() {
                   </div>
                 ))}
               </div>
+              <p className="text-xs text-muted-foreground mt-2">源況徴収税は扶養人数と給与額から国税庁税額表を用いて自動計算されます。</p>
             </div>
           </div>
           <DialogFooter className="gap-2">

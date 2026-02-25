@@ -269,15 +269,18 @@ export default function PayslipPage() {
               <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-2">支給</h3>
               <div className="space-y-2">
                 {[
-                  { label: "時給", value: formatYen(displayRecord.hourlyWage) },
-                  { label: "通常勤務給与額", value: formatYen(displayRecord.normalWage) },
-                  { label: "残業給与額", value: formatYen(displayRecord.overtimeWage) },
-                  { label: "交通費計", value: formatYen(displayRecord.transportationFee) },
-                  { label: "調整金", value: formatYen(displayRecord.adjustmentAmount) },
-                ].map(({ label, value }) => (
-                  <div key={label} className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">{label}</span>
-                    <span className="text-sm font-medium text-foreground">{value}</span>
+                  { label: "時給", value: formatYen(displayRecord.hourlyWage), note: null },
+                  { label: "通常勤務給与額", value: formatYen(displayRecord.normalWage), note: null },
+                  { label: "残業給与額", value: formatYen(displayRecord.overtimeWage), note: null },
+                  { label: "交通費計", value: formatYen(displayRecord.transportationFee), note: displayRecord.transportationNote },
+                  { label: "調整金", value: formatYen(displayRecord.adjustmentAmount), note: displayRecord.adjustmentNote },
+                ].map(({ label, value, note }) => (
+                  <div key={label} className="flex justify-between items-start">
+                    <div>
+                      <span className="text-sm text-muted-foreground">{label}</span>
+                      {note && <p className="text-xs text-muted-foreground/70 mt-0.5">{note}</p>}
+                    </div>
+                    <span className="text-sm font-medium text-foreground ml-2 shrink-0">{value}</span>
                   </div>
                 ))}
                 <div className="flex justify-between items-center pt-1 border-t border-border">
@@ -294,18 +297,21 @@ export default function PayslipPage() {
               <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-2">控除</h3>
               <div className="space-y-2">
                 {[
-                  { label: "市県民税", value: formatYen(displayRecord.residentTax) },
-                  { label: "源泉徴収税額", value: formatYen(displayRecord.withholdingTax) },
-                  { label: "雇用保険金額", value: formatYen(displayRecord.employmentInsurance) },
-                  { label: "健康保険", value: formatYen(displayRecord.healthInsurance) },
-                  { label: "厚生年金", value: formatYen(displayRecord.pensionInsurance) },
-                  { label: "所得税", value: formatYen(displayRecord.incomeTax) },
-                  { label: "還付金", value: formatYen(displayRecord.refund) },
-                  { label: "年末調整額", value: formatYen(displayRecord.yearEndAdjustment) },
-                ].map(({ label, value }) => (
-                  <div key={label} className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">{label}</span>
-                    <span className="text-sm font-medium text-foreground">{value}</span>
+                  { label: "市県民税", value: formatYen(displayRecord.residentTax), note: null },
+                  { label: "源況徴収税額", value: formatYen(displayRecord.withholdingTax), note: displayRecord.withholdingNote },
+                  { label: "雇用保険金額", value: formatYen(displayRecord.employmentInsurance), note: null },
+                  { label: "健康保険", value: formatYen(displayRecord.healthInsurance), note: null },
+                  { label: "厉生年金", value: formatYen(displayRecord.pensionInsurance), note: null },
+                  { label: "所得税", value: formatYen(displayRecord.incomeTax), note: null },
+                  { label: "還付金", value: formatYen(displayRecord.refund), note: null },
+                  { label: "年末調整額", value: formatYen(displayRecord.yearEndAdjustment), note: null },
+                ].map(({ label, value, note }) => (
+                  <div key={label} className="flex justify-between items-start">
+                    <div>
+                      <span className="text-sm text-muted-foreground">{label}</span>
+                      {note && <p className="text-xs text-muted-foreground/70 mt-0.5">{note}</p>}
+                    </div>
+                    <span className="text-sm font-medium text-foreground ml-2 shrink-0">{value}</span>
                   </div>
                 ))}
                 <div className="flex justify-between items-center pt-1 border-t border-border">

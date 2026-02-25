@@ -1,0 +1,1 @@
+ALTER TABLE `transportation_settings` ADD `calculationType` enum('daily','monthly') DEFAULT 'daily' NOT NULL;
