@@ -888,3 +888,24 @@ export async function upsertEmployeeTaxSetting(data: {
     });
   }
 }
+
+/** 年末調整：全従業員の過不足額を一括登録 */
+export async function bulkAddYearEndAdjustments(
+  items: Array<{
+    employeeId: number;
+    adjustmentType: "refund" | "surcharge";
+    amount: number;
+    targetYearMonth: string;
+    createdBy?: number;
+  }>
+) {
+  const db = await getDb();
+  if (!db || items.length === 0) return;
+  await db.insert(payrollAdjustments).values(
+    items.map((item) => ({
+      ...item,
+      amount: String(item.amount),
+      reason: "年末調整",
+    }))
+  );
+}

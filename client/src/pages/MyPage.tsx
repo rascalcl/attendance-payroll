@@ -77,12 +77,22 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
   doc.line(margin, y, pageWidth - margin, y);
   y += 8;
 
-  const addRow = (label: string, value: string, bold = false) => {
+  const addRow = (label: string, value: string, bold = false, note?: string) => {
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(10);
     doc.text(label, margin, y);
     doc.text(value, pageWidth - margin, y, { align: "right" });
-    y += 6;
+    y += 5;
+    if (note) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(130, 130, 130);
+      doc.text(`  ${note}`, margin + 2, y);
+      doc.setTextColor(0, 0, 0);
+      y += 4.5;
+    } else {
+      y += 1;
+    }
   };
 
   const addSection = (title: string) => {
@@ -108,8 +118,8 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
   addRow("Hourly Wage", formatYen(record.hourlyWage));
   addRow("Regular Pay", formatYen(record.normalWage));
   addRow("Overtime Pay", formatYen(record.overtimeWage));
-  addRow("Transportation", formatYen(record.transportationFee));
-  addRow("Adjustment", formatYen(record.adjustmentAmount));
+  addRow("Transportation", formatYen(record.transportationFee), false, record.transportationNote ?? undefined);
+  addRow("Adjustment", formatYen(record.adjustmentAmount), false, record.adjustmentNote ?? undefined);
   y += 1;
   addRow("Gross Pay", formatYen(record.grossWage), true);
 
@@ -119,7 +129,7 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
 
   addSection("Deductions");
   addRow("Resident Tax", formatYen(record.residentTax));
-  addRow("Withholding Tax", formatYen(record.withholdingTax));
+  addRow("Withholding Tax", formatYen(record.withholdingTax), false, record.withholdingNote ?? undefined);
   addRow("Employment Insurance", formatYen(record.employmentInsurance));
   addRow("Health Insurance", formatYen(record.healthInsurance));
   addRow("Pension Insurance", formatYen(record.pensionInsurance));
@@ -546,14 +556,17 @@ export default function MyPage() {
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">支給</p>
               {[
-                { label: "通常賃金", value: displayRecord.normalWage },
-                { label: "残業手当", value: displayRecord.overtimeWage },
-                { label: "交通費", value: displayRecord.transportationFee },
-                { label: "調整額", value: displayRecord.adjustmentAmount },
-              ].map(({ label, value }) => (
-                <div key={label} className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span className="text-foreground">{formatYen(value)}</span>
+                { label: "通常賃金", value: displayRecord.normalWage, note: null },
+                { label: "残業手当", value: displayRecord.overtimeWage, note: null },
+                { label: "交通費", value: displayRecord.transportationFee, note: displayRecord.transportationNote },
+                { label: "調整額", value: displayRecord.adjustmentAmount, note: displayRecord.adjustmentNote },
+              ].map(({ label, value, note }) => (
+                <div key={label} className="space-y-0.5">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="text-foreground">{formatYen(value)}</span>
+                  </div>
+                  {note && <p className="text-xs text-muted-foreground/70 pl-1">{note}</p>}
                 </div>
               ))}
               <div className="flex justify-between text-sm font-semibold pt-1 border-t border-border">
@@ -567,17 +580,20 @@ export default function MyPage() {
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">控除</p>
               {[
-                { label: "住民税", value: displayRecord.residentTax },
-                { label: "源泉徴収税", value: displayRecord.withholdingTax },
-                { label: "雇用保険", value: displayRecord.employmentInsurance },
-                { label: "健康保険", value: displayRecord.healthInsurance },
-                { label: "厚生年金", value: displayRecord.pensionInsurance },
-                { label: "所得税", value: displayRecord.incomeTax },
-                { label: "年末調整", value: displayRecord.yearEndAdjustment },
-              ].map(({ label, value }) => (
-                <div key={label} className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span className="text-foreground">-{formatYen(value)}</span>
+                { label: "住民税", value: displayRecord.residentTax, note: null },
+                { label: "源泉彴収税", value: displayRecord.withholdingTax, note: displayRecord.withholdingNote },
+                { label: "雇用保険", value: displayRecord.employmentInsurance, note: null },
+                { label: "健康保険", value: displayRecord.healthInsurance, note: null },
+                { label: "厚生年金", value: displayRecord.pensionInsurance, note: null },
+                { label: "所得税", value: displayRecord.incomeTax, note: null },
+                { label: "年末調整", value: displayRecord.yearEndAdjustment, note: null },
+              ].map(({ label, value, note }) => (
+                <div key={label} className="space-y-0.5">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="text-foreground">-{formatYen(value)}</span>
+                  </div>
+                  {note && <p className="text-xs text-muted-foreground/70 pl-1">{note}</p>}
                 </div>
               ))}
               <div className="flex justify-between text-sm font-semibold pt-1 border-t border-border">

@@ -644,8 +644,123 @@ function AdjustmentsTab({ employeeId }: { employeeId: number }) {
   );
 }
 
-// ─── メインページ ─────────────────────────────────────────────────────────────
+/// ─── 年末調整タブ ─────────────────────────────────────────────────────────────
+function YearEndAdjustmentTab() {
+  const employees = trpc.employees.list.useQuery();
+  const utils = trpc.useUtils();
+  const currentYear = new Date().getFullYear();
+  const [targetYear, setTargetYear] = useState(String(currentYear));
+  const [targetMonth, setTargetMonth] = useState(`${currentYear}-12`);
+  const [rows, setRows] = useState<Record<number, { type: "refund" | "surcharge"; amount: string }>>({});
 
+  const bulkAdd = trpc.yearEndAdjustments.bulkAdd.useMutation({
+    onSuccess: (res) => {
+      toast.success(`${res.count}件の年末調整を登録しました`);
+      setRows({});
+      utils.payrollAdjustments.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleRowChange = (empId: number, field: "type" | "amount", value: string) => {
+    setRows((prev) => ({
+      ...prev,
+      [empId]: { type: prev[empId]?.type ?? "refund", amount: prev[empId]?.amount ?? "", [field]: value },
+    }));
+  };
+
+  const handleBulkRegister = () => {
+    const items = Object.entries(rows)
+      .filter(([, v]) => v.amount && Number(v.amount) > 0)
+      .map(([empId, v]) => ({
+        employeeId: Number(empId),
+        adjustmentType: v.type,
+        amount: Number(v.amount),
+        targetYearMonth: targetMonth,
+      }));
+    if (items.length === 0) return toast.error("金額を入力してください");
+    bulkAdd.mutate({ items });
+  };
+
+  const empList = (employees.data ?? []) as Employee[];
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        年末調整の過不足額を入力し、指定月の給与明細に一括反映します。
+      </p>
+      <div className="flex gap-3 flex-wrap">
+        <div className="space-y-1">
+          <Label className="text-xs">対象年</Label>
+          <Select value={targetYear} onValueChange={(v) => { setTargetYear(v); setTargetMonth(`${v}-12`); }}>
+            <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {[currentYear - 1, currentYear, currentYear + 1].map((y) => (
+                <SelectItem key={y} value={String(y)}>{y}年</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">給与への反映月</Label>
+          <Input type="month" value={targetMonth} onChange={(e) => setTargetMonth(e.target.value)} className="w-36" />
+        </div>
+      </div>
+
+      {employees.isLoading ? (
+        <div className="text-center py-8 text-muted-foreground text-sm">読み込み中...</div>
+      ) : empList.length === 0 ? (
+        <div className="text-center py-8 text-muted-foreground text-sm">従業員が登録されていません</div>
+      ) : (
+        <div className="space-y-2">
+          {empList.map((emp) => {
+            const row = rows[emp.id];
+            return (
+              <Card key={emp.id}>
+                <CardContent className="p-3">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sm truncate">{emp.name}</p>
+                      <p className="text-xs text-muted-foreground">{emp.employeeCode}</p>
+                    </div>
+                    <Select value={row?.type ?? "refund"} onValueChange={(v) => handleRowChange(emp.id, "type", v)}>
+                      <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="refund">還付（返金）</SelectItem>
+                        <SelectItem value="surcharge">追徴（追加）</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <div className="flex items-center gap-1">
+                      <span className="text-sm text-muted-foreground">¥</span>
+                      <Input type="number" className="w-28" placeholder="0"
+                        value={row?.amount ?? ""}
+                        onChange={(e) => handleRowChange(emp.id, "amount", e.target.value)} />
+                    </div>
+                    {row?.amount && Number(row.amount) > 0 && (
+                      <Badge variant={row.type === "refund" ? "default" : "destructive"} className="shrink-0">
+                        {row.type === "refund" ? "還付" : "追徴"} ¥{Number(row.amount).toLocaleString()}
+                      </Badge>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Button className="w-full" onClick={handleBulkRegister}
+        disabled={bulkAdd.isPending || Object.values(rows).every((r) => !r.amount || Number(r.amount) === 0)}>
+        {bulkAdd.isPending ? "登録中..." : `${targetMonth} の給与に年末調整を一括登録`}
+      </Button>
+      <p className="text-xs text-muted-foreground text-center">
+        登録後は「還付・追彴」タブで内容を確認・削除できます。
+      </p>
+    </div>
+  );
+}
+
+// ─── メインページ ─────────────────────────────────────────────────────────────
 export default function WageSettingsPage() {
   const { user } = useAuth();
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
@@ -662,37 +777,36 @@ export default function WageSettingsPage() {
     <div className="max-w-2xl mx-auto p-4 pb-24 space-y-4">
       <div>
         <h1 className="text-xl font-bold">給与設定</h1>
-        <p className="text-sm text-muted-foreground">時給・交通費・源泉徴収・還付追徴の管理</p>
+        <p className="text-sm text-muted-foreground">時給・交通費・源泉徴収・還付追徴・年末調整の管理</p>
       </div>
-
-      <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
-
-      {selectedEmployeeId ? (
-        <Tabs defaultValue="wage">
-          <TabsList className="w-full">
-            <TabsTrigger value="wage" className="flex-1">時給履歴</TabsTrigger>
-            <TabsTrigger value="transport" className="flex-1">交通費</TabsTrigger>
-            <TabsTrigger value="tax" className="flex-1">源泉徴収</TabsTrigger>
-            <TabsTrigger value="adjustments" className="flex-1">還付・追徴</TabsTrigger>
-          </TabsList>
-          <TabsContent value="wage" className="mt-4">
-            <WageHistoryTab employeeId={selectedEmployeeId} />
-          </TabsContent>
-          <TabsContent value="transport" className="mt-4">
-            <TransportationTab employeeId={selectedEmployeeId} />
-          </TabsContent>
-          <TabsContent value="tax" className="mt-4">
-            <WithholdingTaxTab employeeId={selectedEmployeeId} />
-          </TabsContent>
-          <TabsContent value="adjustments" className="mt-4">
-            <AdjustmentsTab employeeId={selectedEmployeeId} />
-          </TabsContent>
-        </Tabs>
-      ) : (
-        <div className="text-center py-12 text-muted-foreground">
-          <p>上から従業員を選択してください</p>
-        </div>
-      )}
+      <Tabs defaultValue="yearend">
+        <TabsList className="w-full flex-wrap h-auto gap-1">
+          <TabsTrigger value="wage" className="flex-1 min-w-[4rem]">時給履歴</TabsTrigger>
+          <TabsTrigger value="transport" className="flex-1 min-w-[4rem]">交通費</TabsTrigger>
+          <TabsTrigger value="tax" className="flex-1 min-w-[4rem]">源泉徴収</TabsTrigger>
+          <TabsTrigger value="adjustments" className="flex-1 min-w-[4rem]">還付・追徴</TabsTrigger>
+          <TabsTrigger value="yearend" className="flex-1 min-w-[4rem]">年末調整</TabsTrigger>
+        </TabsList>
+        <TabsContent value="wage" className="mt-4">
+          <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
+          {selectedEmployeeId ? <WageHistoryTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
+        </TabsContent>
+        <TabsContent value="transport" className="mt-4">
+          <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
+          {selectedEmployeeId ? <TransportationTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
+        </TabsContent>
+        <TabsContent value="tax" className="mt-4">
+          <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
+          {selectedEmployeeId ? <WithholdingTaxTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
+        </TabsContent>
+        <TabsContent value="adjustments" className="mt-4">
+          <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
+          {selectedEmployeeId ? <AdjustmentsTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
+        </TabsContent>
+        <TabsContent value="yearend" className="mt-4">
+          <YearEndAdjustmentTab />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

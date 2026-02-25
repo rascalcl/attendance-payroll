@@ -18,10 +18,12 @@ interface EmployeeForm {
   phone: string;
   department: string;
   position: string;
+  wageType: "hourly" | "monthly";
   hourlyWage: number;
-  overtimeWage: number;
+  overtimeWageRate: number;
   transportationFee: number;
   transportationDailyAmount: number;
+  transportationCalcType: "daily" | "monthly";
   dependents: number;
   incomeTax: number;
   residentTax: number;
@@ -39,10 +41,12 @@ const defaultForm: EmployeeForm = {
   phone: "",
   department: "",
   position: "",
+  wageType: "hourly",
   hourlyWage: 1000,
-  overtimeWage: 1250,
+  overtimeWageRate: 1.25,
   transportationFee: 0,
   transportationDailyAmount: 0,
+  transportationCalcType: "daily",
   dependents: 0,
   incomeTax: 0,
   residentTax: 0,
@@ -165,10 +169,12 @@ export default function EmployeesPage() {
       phone: emp.phone ?? "",
       department: emp.department ?? "",
       position: emp.position ?? "",
+      wageType: "hourly",
       hourlyWage: Number(emp.hourlyWage ?? 1000),
-      overtimeWage: Number(emp.overtimeWage ?? 1250),
+      overtimeWageRate: 1.25,
       transportationFee: Number(emp.transportationFee ?? 0),
       transportationDailyAmount: 0,
+      transportationCalcType: "daily",
       dependents: 0,
       incomeTax: Number(emp.incomeTax ?? 0),
       residentTax: Number(emp.residentTax ?? 0),
@@ -369,31 +375,107 @@ export default function EmployeesPage() {
                 <Input value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
               </div>
             </div>
-            <div className="border-t border-border pt-3">
-              <p className="text-xs font-semibold text-muted-foreground mb-2">給与設定</p>
+            <div className="border-t border-border pt-3 space-y-3">
+              <p className="text-xs font-semibold text-muted-foreground">給与設定</p>
+
+              {/* 給与タイプ */}
+              <div className="space-y-1">
+                <Label className="text-xs">給与タイプ</Label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="wageType" value="hourly"
+                      checked={form.wageType === "hourly"}
+                      onChange={() => setForm({ ...form, wageType: "hourly" })}
+                      className="accent-primary" />
+                    <span className="text-sm">時給</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="wageType" value="monthly"
+                      checked={form.wageType === "monthly"}
+                      onChange={() => setForm({ ...form, wageType: "monthly" })}
+                      className="accent-primary" />
+                    <span className="text-sm">月給</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* 給与金額 & 残業割増率 */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">{form.wageType === "hourly" ? "時給 (円/時)" : "月給 (円/月)"}</Label>
+                  <Input type="number" value={form.hourlyWage}
+                    onChange={(e) => setForm({ ...form, hourlyWage: Number(e.target.value) })}
+                    placeholder={form.wageType === "hourly" ? "例: 1200" : "例: 250000"} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">残業割増率 (倍)</Label>
+                  <Input type="number" step="0.01" value={form.overtimeWageRate}
+                    onChange={(e) => setForm({ ...form, overtimeWageRate: Number(e.target.value) })}
+                    placeholder="例: 1.25" />
+                </div>
+              </div>
+
+              {/* 交通費 */}
+              <div className="space-y-1">
+                <Label className="text-xs">交通費計算方式</Label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="transportCalc" value="daily"
+                      checked={form.transportationCalcType === "daily"}
+                      onChange={() => setForm({ ...form, transportationCalcType: "daily" })}
+                      className="accent-primary" />
+                    <span className="text-sm">日額×出勤日数</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="transportCalc" value="monthly"
+                      checked={form.transportationCalcType === "monthly"}
+                      onChange={() => setForm({ ...form, transportationCalcType: "monthly" })}
+                      className="accent-primary" />
+                    <span className="text-sm">月額固定</span>
+                  </label>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">{form.transportationCalcType === "daily" ? "交通費日額 (円/日)" : "交通費月額 (円/月)"}</Label>
+                <Input type="number" value={form.transportationDailyAmount}
+                  onChange={(e) => setForm({ ...form, transportationDailyAmount: Number(e.target.value) })}
+                  placeholder={form.transportationCalcType === "daily" ? "例: 500" : "例: 10000"} />
+              </div>
+
+              {/* 扶養人数 */}
+              <div className="space-y-1">
+                <Label className="text-xs">扶養人数 (源泉彴収税自動計算に使用)</Label>
+                <Select value={String(form.dependents)} onValueChange={(v) => setForm({ ...form, dependents: Number(v) })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[0,1,2,3,4,5,6,7].map((n) => (
+                      <SelectItem key={n} value={String(n)}>{n}人{n === 7 ? "以上" : ""}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* 社保・その他控除 */}
+              <div className="space-y-1">
+                <Label className="text-xs">その他控除額 (月額固定分)</Label>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  { label: "時給 (円)", key: "hourlyWage" },
-                  { label: "残業単価 (円)", key: "overtimeWage" },
-                  { label: "交通費日額 (円/日)", key: "transportationDailyAmount" },
-                  { label: "扶養人数 (人)", key: "dependents" },
-                  { label: "市県民税 (円)", key: "residentTax" },
-                  { label: "集用保険 (円)", key: "employmentInsurance" },
+                  { label: "住民税 (円)", key: "residentTax" },
+                  { label: "雇用保険 (円)", key: "employmentInsurance" },
                   { label: "健康保険 (円)", key: "healthInsurance" },
-                  { label: "厉生年金 (円)", key: "pensionInsurance" },
-                  { label: "調整金 (円)", key: "adjustmentAmount" },
+                  { label: "厚生年金 (円)", key: "pensionInsurance" },
                 ].map(({ label, key }) => (
                   <div key={key} className="space-y-1">
                     <Label className="text-xs">{label}</Label>
-                    <Input
-                      type="number"
-                      value={(form as any)[key]}
-                      onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })}
-                    />
+                    <Input type="number" value={(form as any)[key]}
+                      onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })} />
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground mt-2">源況徴収税は扶養人数と給与額から国税庁税額表を用いて自動計算されます。</p>
+              <p className="text-xs text-muted-foreground">源泉彴収税は扶養人数と給与額から国税庁税額表を用いて自動計算されます。</p>
             </div>
           </div>
           <DialogFooter className="gap-2">

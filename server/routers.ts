@@ -36,6 +36,7 @@ import {
   addPayrollAdjustment,
   deletePayrollAdjustment,
   markAdjustmentApplied,
+  bulkAddYearEndAdjustments,
   getEmployeeTaxSetting,
   upsertEmployeeTaxSetting,
   calculateWithholdingTax,
@@ -626,13 +627,35 @@ export const appRouter = router({
       }),
 
     /** 調整を適用済みにマーク */
-    markApplied: adminProcedure
+     markApplied: adminProcedure
       .input(z.object({ id: z.number(), appliedYearMonth: z.string() }))
       .mutation(async ({ input }) => {
         await markAdjustmentApplied(input.id, input.appliedYearMonth);
         return { success: true };
       }),
   }),
+  // ─── 年末調整管理 ────────────────────────────────────────────────────────────────────
+  yearEndAdjustments: router({
+    /** 年末調整一括登録 */
+    bulkAdd: adminProcedure
+      .input(
+        z.object({
+          items: z.array(
+            z.object({
+              employeeId: z.number(),
+              adjustmentType: z.enum(["refund", "surcharge"]),
+              amount: z.number().min(0),
+              targetYearMonth: z.string(), // YYYY-MM
+            })
+          ),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        await bulkAddYearEndAdjustments(
+          input.items.map((item) => ({ ...item, createdBy: ctx.user.id }))
+        );
+        return { success: true, count: input.items.length };
+      }),
+  }),
 });
-
 export type AppRouter = typeof appRouter;
