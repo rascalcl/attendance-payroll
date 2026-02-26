@@ -1,0 +1,112 @@
+{
+  "query": "\nSELECT \n  YEAR(checkIn) as year,\n  MONTH(checkIn) as month,\n  COUNT(*) as records,\n  COUNT(DISTINCT employeeId) as employees\nFROM attendance_records\nGROUP BY YEAR(checkIn), MONTH(checkIn)\nORDER BY year, month;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute \nSELECT \n  YEAR(checkIn) as year,\n  MONTH(checkIn) as month,\n  COUNT(*) as records,\n  COUNT(DISTINCT employeeId) as employees\nFROM attendance_records\nGROUP BY YEAR(checkIn), MONTH(checkIn)\nORDER BY year, month;\n",
+  "rows": [
+    {
+      "year": "2024",
+      "month": "10",
+      "records": "17",
+      "employees": "7"
+    },
+    {
+      "year": "2024",
+      "month": "11",
+      "records": "110",
+      "employees": "7"
+    },
+    {
+      "year": "2024",
+      "month": "12",
+      "records": "108",
+      "employees": "7"
+    },
+    {
+      "year": "2025",
+      "month": "1",
+      "records": "110",
+      "employees": "7"
+    },
+    {
+      "year": "2025",
+      "month": "2",
+      "records": "106",
+      "employees": "7"
+    },
+    {
+      "year": "2025",
+      "month": "3",
+      "records": "119",
+      "employees": "7"
+    },
+    {
+      "year": "2025",
+      "month": "4",
+      "records": "114",
+      "employees": "7"
+    },
+    {
+      "year": "2025",
+      "month": "5",
+      "records": "113",
+      "employees": "7"
+    },
+    {
+      "year": "2025",
+      "month": "6",
+      "records": "101",
+      "employees": "6"
+    },
+    {
+      "year": "2025",
+      "month": "7",
+      "records": "109",
+      "employees": "6"
+    },
+    {
+      "year": "2025",
+      "month": "8",
+      "records": "85",
+      "employees": "6"
+    },
+    {
+      "year": "2025",
+      "month": "9",
+      "records": "89",
+      "employees": "5"
+    },
+    {
+      "year": "2025",
+      "month": "10",
+      "records": "90",
+      "employees": "5"
+    },
+    {
+      "year": "2025",
+      "month": "11",
+      "records": "79",
+      "employees": "5"
+    },
+    {
+      "year": "2025",
+      "month": "12",
+      "records": "77",
+      "employees": "5"
+    },
+    {
+      "year": "2026",
+      "month": "1",
+      "records": "80",
+      "employees": "5"
+    },
+    {
+      "year": "2026",
+      "month": "2",
+      "records": "70",
+      "employees": "6"
+    }
+  ],
+  "messages": [],
+  "stdout": "year\tmonth\trecords\temployees\n2024\t10\t17\t7\n2024\t11\t110\t7\n2024\t12\t108\t7\n2025\t1\t110\t7\n2025\t2\t106\t7\n2025\t3\t119\t7\n2025\t4\t114\t7\n2025\t5\t113\t7\n2025\t6\t101\t6\n2025\t7\t109\t6\n2025\t8\t85\t6\n2025\t9\t89\t5\n2025\t10\t90\t5\n2025\t11\t79\t5\n2025\t12\t77\t5\n2026\t1\t80\t5\n2026\t2\t70\t6\n",
+  "stderr": "",
+  "execution_time_ms": 1644
+}

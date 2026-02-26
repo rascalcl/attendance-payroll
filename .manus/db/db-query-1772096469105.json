@@ -1,0 +1,65 @@
+{
+  "query": "SELECT id, name, email FROM employees ORDER BY id LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT id, name, email FROM employees ORDER BY id LIMIT 30;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "奥野勝彦",
+      "email": "okuno@rascal.co.jp"
+    },
+    {
+      "id": "30031",
+      "name": "田中 太郎",
+      "email": "NULL"
+    },
+    {
+      "id": "30032",
+      "name": "佐藤 花子",
+      "email": "NULL"
+    },
+    {
+      "id": "30033",
+      "name": "鈴木 一郎",
+      "email": "NULL"
+    },
+    {
+      "id": "30034",
+      "name": "高橋 美咲",
+      "email": "NULL"
+    },
+    {
+      "id": "30035",
+      "name": "伊藤 健二",
+      "email": "NULL"
+    },
+    {
+      "id": "30036",
+      "name": "渡辺 さくら",
+      "email": "NULL"
+    },
+    {
+      "id": "30037",
+      "name": "山本 浩司",
+      "email": "NULL"
+    },
+    {
+      "id": "30038",
+      "name": "中村 由美",
+      "email": "NULL"
+    },
+    {
+      "id": "30039",
+      "name": "小林 翔太",
+      "email": "NULL"
+    },
+    {
+      "id": "30040",
+      "name": "加藤 恵子",
+      "email": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\n1\t奥野勝彦\tokuno@rascal.co.jp\n30031\t田中 太郎\tNULL\n30032\t佐藤 花子\tNULL\n30033\t鈴木 一郎\tNULL\n30034\t高橋 美咲\tNULL\n30035\t伊藤 健二\tNULL\n30036\t渡辺 さくら\tNULL\n30037\t山本 浩司\tNULL\n30038\t中村 由美\tNULL\n30039\t小林 翔太\tNULL\n30040\t加藤 恵子\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1812
+}
