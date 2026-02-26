@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -650,11 +650,19 @@ function ResidentTaxTab({ employeeId }: { employeeId: number }) {
   const { data: setting } = trpc.residentTax.get.useQuery({ employeeId });
   const currentYearMonth = new Date().toISOString().slice(0, 7);
   const [form, setForm] = useState({
-    monthlyAmount: setting ? String(setting.monthlyAmount) : "",
-    effectiveFrom: setting ? setting.effectiveFrom : currentYearMonth,
-    note: setting?.note ?? "",
+    monthlyAmount: "",
+    effectiveFrom: currentYearMonth,
+    note: "",
   });
-
+  useEffect(() => {
+    if (setting) {
+      setForm({
+        monthlyAmount: String(setting.monthlyAmount),
+        effectiveFrom: setting.effectiveFrom,
+        note: setting.note ?? "",
+      });
+    }
+  }, [setting]);
   const upsert = trpc.residentTax.upsert.useMutation({
     onSuccess: () => {
       toast.success("市県民税設定を保存しました");
@@ -731,12 +739,21 @@ function EmploymentInsuranceTab({ employeeId }: { employeeId: number }) {
   const utils = trpc.useUtils();
   const { data: setting } = trpc.employmentInsurance.get.useQuery({ employeeId });
   const [form, setForm] = useState({
-    isApplicable: setting?.isApplicable ?? true,
-    calculationType: (setting?.calculationType ?? "rate") as "rate" | "fixed",
-    rate: setting ? String(setting.rate) : "0.006",
-    fixedAmount: setting ? String(setting.fixedAmount) : "0",
+    isApplicable: true,
+    calculationType: "rate" as "rate" | "fixed",
+    rate: "0.006",
+    fixedAmount: "0",
   });
-
+  useEffect(() => {
+    if (setting) {
+      setForm({
+        isApplicable: setting.isApplicable,
+        calculationType: setting.calculationType as "rate" | "fixed",
+        rate: String(setting.rate),
+        fixedAmount: String(setting.fixedAmount),
+      });
+    }
+  }, [setting]);
   const upsert = trpc.employmentInsurance.upsert.useMutation({
     onSuccess: () => {
       toast.success("雇用保険設定を保存しました");

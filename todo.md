@@ -117,3 +117,6 @@
 - [x] 市県民税：従業員別の月額固定設定（DB拡張・設定UI・給与計算反映）
 - [x] 源泉徴収：扶養人数・給与タイプ・自動計算 or 手動金額の設定UI改善
 - [x] 雇用保険：従業員別の適用有無・料率設定（DB拡張・設定UI・給与計算反映）
+
+## バグ修正
+- [x] 出勤ボタンを押すと「Rendered fewer hooks than expected」エラーが発生する（ResidentTaxTab/EmploymentInsuranceTabのHooksルール違反を修正）
