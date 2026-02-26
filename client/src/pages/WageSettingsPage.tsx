@@ -979,7 +979,9 @@ export default function WageSettingsPage() {
   const { user } = useAuth();
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
 
-  if (user?.role !== "admin" && user?.role !== "accounting") {
+  const isAuthorized = user?.role === "admin" || user?.role === "accounting";
+
+  if (!isAuthorized) {
     return (
       <div className="flex items-center justify-center h-full">
         <p className="text-muted-foreground">管理者または経理権限が必要です</p>

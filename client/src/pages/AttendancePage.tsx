@@ -226,6 +226,14 @@ export default function AttendancePage() {
     },
   });
 
+  // 本日の打刻状況を取得（早期returnより前に呼ぶ必要あり）
+  const { data: todayStatuses, isLoading: statusLoading } = trpc.attendance.todayStatus.useQuery(
+    undefined,
+    { refetchInterval: 30000 } // 30秒ごと自動更新
+  );
+  const workingCount = todayStatuses?.filter((s) => s.status === "working").length ?? 0;
+  const doneCount = todayStatuses?.filter((s) => s.status === "done").length ?? 0;
+
   const resetAll = useCallback(() => {
     setMode("select");
     setEmployeeCode("");
@@ -484,16 +492,7 @@ export default function AttendancePage() {
     );
   }
 
-   // 本日の打刻状況を取得
-  const { data: todayStatuses, isLoading: statusLoading } = trpc.attendance.todayStatus.useQuery(
-    undefined,
-    { refetchInterval: 30000 } // 30秒ごと自動更新
-  );
-
-  const workingCount = todayStatuses?.filter((s) => s.status === "working").length ?? 0;
-  const doneCount = todayStatuses?.filter((s) => s.status === "done").length ?? 0;
-
-  // ─── 出退勤選択画面（メイン） ────────────────────────────────────────────
+  // ─── 出退勤選択画面（メイン） ──────────────────────────────────────────────
   return (
     <div className="px-4 py-6">
       <div className="text-center mb-6">

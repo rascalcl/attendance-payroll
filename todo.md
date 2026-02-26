@@ -120,3 +120,4 @@
 
 ## バグ修正
 - [x] 出勤ボタンを押すと「Rendered fewer hooks than expected」エラーが発生する（ResidentTaxTab/EmploymentInsuranceTabのHooksルール違反を修正）
+- [x] 出勤ボタンを押すと「Rendered fewer hooks than expected」エラーが依然発生する（根本原因を再調査して修正）
