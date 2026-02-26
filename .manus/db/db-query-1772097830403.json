@@ -1,0 +1,76 @@
+{
+  "query": "SELECT id, name, email, isActive FROM employees ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT id, name, email, isActive FROM employees ORDER BY id;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "奥野勝彦",
+      "email": "okuno@rascal.co.jp",
+      "isActive": "0"
+    },
+    {
+      "id": "60011",
+      "name": "奥野 勝彦",
+      "email": "japan9608@gmail.com",
+      "isActive": "1"
+    },
+    {
+      "id": "60012",
+      "name": "川島 加奈江",
+      "email": "kne2426@gmail.com",
+      "isActive": "1"
+    },
+    {
+      "id": "60013",
+      "name": "木下 まゆみ",
+      "email": "january.196711@gmail.com",
+      "isActive": "1"
+    },
+    {
+      "id": "60014",
+      "name": "古哉 弘美",
+      "email": "kozai@rascal.co.jp",
+      "isActive": "0"
+    },
+    {
+      "id": "60015",
+      "name": "津留 茉保",
+      "email": "ma.7373ho1@icloud.com",
+      "isActive": "0"
+    },
+    {
+      "id": "60016",
+      "name": "福田 里香",
+      "email": "sasu25aya26@gmail.com",
+      "isActive": "1"
+    },
+    {
+      "id": "60017",
+      "name": "山下 裕子",
+      "email": "kiricanjunji@gmail.com",
+      "isActive": "1"
+    },
+    {
+      "id": "60018",
+      "name": "葉 淳如",
+      "email": "sana06288@gmail.com",
+      "isActive": "0"
+    },
+    {
+      "id": "60019",
+      "name": "吉濱美紀子",
+      "email": "mikikopyon@gmail.com",
+      "isActive": "1"
+    },
+    {
+      "id": "60020",
+      "name": "藤原 恵理",
+      "email": "huilitengyuan67@gmail.com",
+      "isActive": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\tisActive\n1\t奥野勝彦\tokuno@rascal.co.jp\t0\n60011\t奥野 勝彦\tjapan9608@gmail.com\t1\n60012\t川島 加奈江\tkne2426@gmail.com\t1\n60013\t木下 まゆみ\tjanuary.196711@gmail.com\t1\n60014\t古哉 弘美\tkozai@rascal.co.jp\t0\n60015\t津留 茉保\tma.7373ho1@icloud.com\t0\n60016\t福田 里香\tsasu25aya26@gmail.com\t1\n60017\t山下 裕子\tkiricanjunji@gmail.com\t1\n60018\t葉 淳如\tsana06288@gmail.com\t0\n60019\t吉濱美紀子\tmikikopyon@gmail.com\t1\n60020\t藤原 恵理\thuilitengyuan67@gmail.com\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1632
+}

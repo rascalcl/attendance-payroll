@@ -1,0 +1,66 @@
+{
+  "query": "SELECT e.name, rt.monthlyAmount as residentTax, ei.isApplicable, ei.calculationType, ei.rate as insRate, ei.fixedAmount as insFixed FROM employees e LEFT JOIN employee_resident_tax_settings rt ON e.id = rt.employeeId LEFT JOIN employee_employment_insurance_settings ei ON e.id = ei.employeeId WHERE e.isActive = 1 ORDER BY e.id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT e.name, rt.monthlyAmount as residentTax, ei.isApplicable, ei.calculationType, ei.rate as insRate, ei.fixedAmount as insFixed FROM employees e LEFT JOIN employee_resident_tax_settings rt ON e.id = rt.employeeId LEFT JOIN employee_employment_insurance_settings ei ON e.id = ei.employeeId WHERE e.isActive = 1 ORDER BY e.id;",
+  "rows": [
+    {
+      "name": "奥野 勝彦",
+      "residentTax": "NULL",
+      "isApplicable": "NULL",
+      "calculationType": "NULL",
+      "insRate": "NULL",
+      "insFixed": "NULL"
+    },
+    {
+      "name": "川島 加奈江",
+      "residentTax": "NULL",
+      "isApplicable": "NULL",
+      "calculationType": "NULL",
+      "insRate": "NULL",
+      "insFixed": "NULL"
+    },
+    {
+      "name": "木下 まゆみ",
+      "residentTax": "NULL",
+      "isApplicable": "NULL",
+      "calculationType": "NULL",
+      "insRate": "NULL",
+      "insFixed": "NULL"
+    },
+    {
+      "name": "福田 里香",
+      "residentTax": "NULL",
+      "isApplicable": "NULL",
+      "calculationType": "NULL",
+      "insRate": "NULL",
+      "insFixed": "NULL"
+    },
+    {
+      "name": "山下 裕子",
+      "residentTax": "NULL",
+      "isApplicable": "NULL",
+      "calculationType": "NULL",
+      "insRate": "NULL",
+      "insFixed": "NULL"
+    },
+    {
+      "name": "吉濱美紀子",
+      "residentTax": "NULL",
+      "isApplicable": "NULL",
+      "calculationType": "NULL",
+      "insRate": "NULL",
+      "insFixed": "NULL"
+    },
+    {
+      "name": "藤原 恵理",
+      "residentTax": "NULL",
+      "isApplicable": "NULL",
+      "calculationType": "NULL",
+      "insRate": "NULL",
+      "insFixed": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "name\tresidentTax\tisApplicable\tcalculationType\tinsRate\tinsFixed\n奥野 勝彦\tNULL\tNULL\tNULL\tNULL\tNULL\n川島 加奈江\tNULL\tNULL\tNULL\tNULL\tNULL\n木下 まゆみ\tNULL\tNULL\tNULL\tNULL\tNULL\n福田 里香\tNULL\tNULL\tNULL\tNULL\tNULL\n山下 裕子\tNULL\tNULL\tNULL\tNULL\tNULL\n吉濱美紀子\tNULL\tNULL\tNULL\tNULL\tNULL\n藤原 恵理\tNULL\tNULL\tNULL\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1647
+}

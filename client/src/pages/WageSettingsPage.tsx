@@ -644,29 +644,21 @@ function AdjustmentsTab({ employeeId }: { employeeId: number }) {
   );
 }
 
-/// // ─── 市県民税タブ ─────────────────────────────────────────────────────
+// ─── 市県民税タブ ─────────────────────────────────────────────────────
 function ResidentTaxTab({ employeeId }: { employeeId: number }) {
   const utils = trpc.useUtils();
-  const { data: setting } = trpc.residentTax.get.useQuery({ employeeId });
+  const { data: allSettings } = trpc.residentTax.getAll.useQuery({ employeeId });
   const currentYearMonth = new Date().toISOString().slice(0, 7);
   const [form, setForm] = useState({
+    yearMonth: currentYearMonth,
     monthlyAmount: "",
-    effectiveFrom: currentYearMonth,
     note: "",
   });
-  useEffect(() => {
-    if (setting) {
-      setForm({
-        monthlyAmount: String(setting.monthlyAmount),
-        effectiveFrom: setting.effectiveFrom,
-        note: setting.note ?? "",
-      });
-    }
-  }, [setting]);
   const upsert = trpc.residentTax.upsert.useMutation({
     onSuccess: () => {
       toast.success("市県民税設定を保存しました");
-      utils.residentTax.get.invalidate({ employeeId });
+      utils.residentTax.getAll.invalidate({ employeeId });
+      setForm({ yearMonth: currentYearMonth, monthlyAmount: "", note: "" });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -674,66 +666,95 @@ function ResidentTaxTab({ employeeId }: { employeeId: number }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        市県民税（住民税）は毎年6月に更新される月額固定の控除です。従業員ごとに正確な金額を設定してください。
+        市県民税（住民税）は年月ごとに金額を設定できます。給与計算時は対象年月の設定を自動参照します。
       </p>
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">市県民税設定</CardTitle>
+          <CardTitle className="text-base">市県民税設定を追加・更新</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {setting && (
-            <div className="p-3 bg-muted rounded-lg text-sm">
-              <div className="text-muted-foreground">現在の設定</div>
-              <div className="font-semibold">月額 ¥{Number(setting.monthlyAmount).toLocaleString()}（{setting.effectiveFrom}から適用）</div>
-              {setting.note && <div className="text-muted-foreground">{setting.note}</div>}
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <Label>対象年月</Label>
+              <Input
+                type="month"
+                value={form.yearMonth}
+                onChange={(e) => setForm({ ...form, yearMonth: e.target.value })}
+              />
             </div>
-          )}
-          <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>月額住民税（円）</Label>
               <Input
                 type="number"
                 value={form.monthlyAmount}
                 onChange={(e) => setForm({ ...form, monthlyAmount: e.target.value })}
-                placeholder="例: 8500"
+                placeholder="例: 5600"
               />
             </div>
             <div>
-              <Label>適用開始年月</Label>
+              <Label>備考（任意）</Label>
               <Input
-                type="month"
-                value={form.effectiveFrom}
-                onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })}
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+                placeholder="例: 令和7年度分"
               />
             </div>
-          </div>
-          <div>
-            <Label>備考（任意）</Label>
-            <Input
-              value={form.note}
-              onChange={(e) => setForm({ ...form, note: e.target.value })}
-              placeholder="例: 令和8年度分"
-            />
           </div>
           <Button
             onClick={() =>
               upsert.mutate({
                 employeeId,
+                yearMonth: form.yearMonth,
                 monthlyAmount: Number(form.monthlyAmount) || 0,
-                effectiveFrom: form.effectiveFrom,
                 note: form.note || undefined,
               })
             }
             disabled={upsert.isPending}
           >
-            {upsert.isPending ? "保存中..." : "保存"}
+            {upsert.isPending ? "保存中..." : "追加・更新"}
           </Button>
         </CardContent>
       </Card>
+      {allSettings && allSettings.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">設定履歴</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-2">対象年月</th>
+                  <th className="text-right py-2">月額</th>
+                  <th className="text-left py-2 pl-4">備考</th>
+                  <th className="py-2"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {allSettings.map((s) => (
+                  <tr key={s.id} className="border-b last:border-0">
+                    <td className="py-2">{s.yearMonth}</td>
+                    <td className="text-right py-2">¥{Number(s.monthlyAmount).toLocaleString()}</td>
+                    <td className="py-2 pl-4 text-muted-foreground">{s.note ?? "-"}</td>
+                    <td className="py-2 text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setForm({ yearMonth: s.yearMonth, monthlyAmount: String(s.monthlyAmount), note: s.note ?? "" })}
+                      >
+                        編集
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
-
 // ─── 雇用保険タブ ─────────────────────────────────────────────────────
 function EmploymentInsuranceTab({ employeeId }: { employeeId: number }) {
   const utils = trpc.useUtils();

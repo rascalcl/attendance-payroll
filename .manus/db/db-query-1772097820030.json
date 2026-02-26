@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE employees SET isActive = 0, updatedAt = NOW() WHERE name IN ('古哉 弘美', '津留 茉保', '葉 淳如');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute UPDATE employees SET isActive = 0, updatedAt = NOW() WHERE name IN ('古哉 弘美', '津留 茉保', '葉 淳如');",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1664
+}

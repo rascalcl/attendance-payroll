@@ -577,12 +577,15 @@ function EmployeeList({
                 <p className="text-xs text-muted-foreground">{emp.email ?? emp.employeeCode}</p>
               </div>
               <div className="flex items-center gap-1">
-                <button
-                  className="p-1.5 rounded-lg hover:bg-primary/10 text-primary"
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className="p-1.5 rounded-lg hover:bg-primary/10 text-primary cursor-pointer"
                   onClick={(e) => { e.stopPropagation(); setShowQR(emp); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); setShowQR(emp); } }}
                 >
                   <QrCode className="w-4 h-4" />
-                </button>
+                </div>
                 <ChevronRight className={`w-4 h-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`} />
               </div>
             </button>

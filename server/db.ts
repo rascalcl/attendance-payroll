@@ -489,8 +489,8 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
   }
 
   const grossWage = normalWage + overtimeWage + transportationFee;
-  // 市県民税：専用設定テーブルがあればそちらを優先、なければ従業員マスタ
-  const residentTaxSetting = await getResidentTaxSetting(employeeId);
+  // 市県民税：専用設定テーブルがあればそちらを優先（対象年月指定）、なければ従業員マスタ
+  const residentTaxSetting = await getResidentTaxSetting(employeeId, yearMonth);
   const residentTax = residentTaxSetting
     ? Number(residentTaxSetting.monthlyAmount)
     : Number(emp.residentTax ?? 0);
@@ -931,43 +931,78 @@ export async function bulkAddYearEndAdjustments(
   );
 }
 
-// ─── 市県民税設定 ─────────────────────────────────────────────────────────────
-/** 従業員の市県民税設定を取得 */
-export async function getResidentTaxSetting(employeeId: number): Promise<EmployeeResidentTaxSetting | null> {
+// ─── 市県民税設定 ──// ─── 市県民税設定 ─────────────────────────────────────────────
+/** 従業員・年月の市県民税設定を取得（指定年月のレコード） */
+export async function getResidentTaxSetting(
+  employeeId: number,
+  yearMonth?: string
+): Promise<EmployeeResidentTaxSetting | null> {
   const db = await getDb();
   if (!db) return null;
+  if (yearMonth) {
+    const rows = await db
+      .select()
+      .from(employeeResidentTaxSettings)
+      .where(
+        and(
+          eq(employeeResidentTaxSettings.employeeId, employeeId),
+          eq(employeeResidentTaxSettings.yearMonth, yearMonth)
+        )
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+  // yearMonth未指定の場合は最新のレコードを返す
   const rows = await db
     .select()
     .from(employeeResidentTaxSettings)
     .where(eq(employeeResidentTaxSettings.employeeId, employeeId))
+    .orderBy(desc(employeeResidentTaxSettings.yearMonth))
     .limit(1);
   return rows[0] ?? null;
 }
 
-/** 従業員の市県民税設定をupsert */
+/** 従業員の市県民税設定を全件取得 */
+export async function getAllResidentTaxSettings(
+  employeeId: number
+): Promise<EmployeeResidentTaxSetting[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(employeeResidentTaxSettings)
+    .where(eq(employeeResidentTaxSettings.employeeId, employeeId))
+    .orderBy(desc(employeeResidentTaxSettings.yearMonth));
+}
+
+/** 従業員の市県民税設定をupsert（年月単位） */
 export async function upsertResidentTaxSetting(data: {
   employeeId: number;
+  yearMonth: string;
   monthlyAmount: number;
-  effectiveFrom: string;
   note?: string;
 }) {
   const db = await getDb();
   if (!db) return;
-  const existing = await getResidentTaxSetting(data.employeeId);
+  const existing = await getResidentTaxSetting(data.employeeId, data.yearMonth);
   if (existing) {
     await db
       .update(employeeResidentTaxSettings)
       .set({
         monthlyAmount: String(data.monthlyAmount),
-        effectiveFrom: data.effectiveFrom,
         note: data.note ?? null,
       })
-      .where(eq(employeeResidentTaxSettings.employeeId, data.employeeId));
+      .where(
+        and(
+          eq(employeeResidentTaxSettings.employeeId, data.employeeId),
+          eq(employeeResidentTaxSettings.yearMonth, data.yearMonth)
+        )
+      );
   } else {
     await db.insert(employeeResidentTaxSettings).values({
       employeeId: data.employeeId,
+      yearMonth: data.yearMonth,
       monthlyAmount: String(data.monthlyAmount),
-      effectiveFrom: data.effectiveFrom,
       note: data.note ?? null,
     });
   }

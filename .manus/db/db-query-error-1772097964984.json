@@ -1,0 +1,8 @@
+{
+  "query": "SELECT e.name, rt.monthlyAmount as residentTax, ei.type as insType, ei.rate as insRate, ei.fixedAmount as insFixed FROM employees e LEFT JOIN employee_resident_tax_settings rt ON e.id = rt.employeeId LEFT JOIN employee_employment_insurance_settings ei ON e.id = ei.employeeId WHERE e.isActive = 1 ORDER BY e.id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT e.name, rt.monthlyAmount as residentTax, ei.type as insType, ei.rate as insRate, ei.fixedAmount as insFixed FROM employees e LEFT JOIN employee_resident_tax_settings rt ON e.id = rt.employeeId LEFT JOIN employee_employment_insurance_settings ei ON e.id = ei.employeeId WHERE e.isActive = 1 ORDER BY e.id;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'ei.type' in 'field list'"
+  ]
+}

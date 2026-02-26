@@ -41,6 +41,7 @@ import {
   upsertEmployeeTaxSetting,
   calculateWithholdingTax,
   getResidentTaxSetting,
+  getAllResidentTaxSettings,
   upsertResidentTaxSetting,
   getEmploymentInsuranceSetting,
   upsertEmploymentInsuranceSetting,
@@ -638,21 +639,27 @@ export const appRouter = router({
         return { success: true };
       }),
   }),
-  // ─── 市県民税設定 ─────────────────────────────────────────────────────────────────────
+  // ─── 市県民税設定 ─────  // ─── 市県民税設定 ─────────────────────────────────────────────────────
   residentTax: router({
-    /** 市県民税設定を取得 */
+    /** 市県民税設定を取得（年月指定時はその月のレコード、未指定時は最新） */
     get: protectedProcedure
+      .input(z.object({ employeeId: z.number(), yearMonth: z.string().optional() }))
+      .query(async ({ input }) => {
+        return getResidentTaxSetting(input.employeeId, input.yearMonth);
+      }),
+    /** 従業員の市県民税設定を全件取得 */
+    getAll: protectedProcedure
       .input(z.object({ employeeId: z.number() }))
       .query(async ({ input }) => {
-        return getResidentTaxSetting(input.employeeId);
+        return getAllResidentTaxSettings(input.employeeId);
       }),
-    /** 市県民税設定をupsert */
+    /** 市県民税設定をupsert（年月単位） */
     upsert: adminProcedure
       .input(
         z.object({
           employeeId: z.number(),
+          yearMonth: z.string().regex(/^\d{4}-\d{2}$/),
           monthlyAmount: z.number().min(0),
-          effectiveFrom: z.string().regex(/^\d{4}-\d{2}$/),
           note: z.string().optional(),
         })
       )
@@ -661,7 +668,7 @@ export const appRouter = router({
         return { success: true };
       }),
   }),
-  // ─── 雇用保険設定 ─────────────────────────────────────────────────────────────────────
+  // ─── 雇用保険設定 ───────────────────────────────────────────────
   employmentInsurance: router({
     /** 雇用保険設定を取得 */
     get: protectedProcedure

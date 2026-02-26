@@ -228,15 +228,16 @@ export const employeeTaxSettings = mysqlTable("employee_tax_settings", {
 export type EmployeeTaxSetting = typeof employeeTaxSettings.$inferSelect;
 
 /**
- * 従業員の市県民税設定（月額固定）
- * 毎年6月に更新される住民税を従業員別に管理する
+ * 従業員の市県民税設定（月次管理）
+ * 毎年6月に更新される住民税を従業員・年月別に管理する
+ * スプレッドシートの「計算マスタ市県民税」に対応
  */
-export const employeeResidentTaxSettings = mysqlTable("emp_resident_tax", {
+export const employeeResidentTaxSettings = mysqlTable("employee_resident_tax_settings", { // DB table: employee_resident_tax_settings
   id: int("id").autoincrement().primaryKey(),
-  employeeId: int("employeeId").notNull().references(() => employees.id).unique(),
+  employeeId: int("employeeId").notNull().references(() => employees.id),
+  yearMonth: varchar("yearMonth", { length: 7 }).notNull(), // 対象年月 "YYYY-MM"（例: "2025-08"）
   monthlyAmount: decimal("monthlyAmount", { precision: 10, scale: 2 }).default("0").notNull(), // 月額住民税（円）
-  effectiveFrom: varchar("effectiveFrom", { length: 7 }).notNull().default("2026-06"), // 適用開始年月 "YYYY-MM"
-  note: text("note"), // 備考（例: "令和8年度分"）
+  note: text("note"), // 備考
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 export type EmployeeResidentTaxSetting = typeof employeeResidentTaxSettings.$inferSelect;
@@ -245,7 +246,7 @@ export type EmployeeResidentTaxSetting = typeof employeeResidentTaxSettings.$inf
  * 従業員の雇用保険設定
  * 適用有無と計算方式（料率 or 固定額）を管理する
  */
-export const employeeEmploymentInsuranceSettings = mysqlTable("emp_emp_insurance", {
+export const employeeEmploymentInsuranceSettings = mysqlTable("employee_employment_insurance_settings", {
   id: int("id").autoincrement().primaryKey(),
   employeeId: int("employeeId").notNull().references(() => employees.id).unique(),
   isApplicable: boolean("isApplicable").default(true).notNull(), // 雇用保険の適用有無
