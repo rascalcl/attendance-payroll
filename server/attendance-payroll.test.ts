@@ -141,15 +141,21 @@ describe("role-based access control", () => {
     ).rejects.toThrow();
   });
 
-  it("管理者はpayroll.calculateAllを呼び出せる（DB接続エラーは許容）", async () => {
+  it("管理者はpayroll.calculateAllのロールチェックを通過できる（アクセス拒否されない）", async () => {
+    // 管理者ロールはアクセス拒否されない（FORBIDDENエラーが発生しない）
     const ctx = createCtx({ role: "admin" });
     const caller = appRouter.createCaller(ctx);
+    let threwForbidden = false;
     try {
-      await caller.payroll.calculateAll({ yearMonth: "2026-02" });
+      await Promise.race([
+        caller.payroll.calculateAll({ yearMonth: "2026-02" }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000)),
+      ]);
     } catch (e: any) {
-      // DB接続エラーは許容
-      expect(e.message).toBeDefined();
+      // FORBIDDENエラーは発生しないことを確認
+      if (e.code === "FORBIDDEN") threwForbidden = true;
     }
+    expect(threwForbidden).toBe(false);
   });
 
   it("従業員はpayroll.calculateAllを呼び出せない", async () => {

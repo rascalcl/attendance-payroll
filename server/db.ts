@@ -156,13 +156,17 @@ export async function deleteEmployee(id: number) {
 export async function getAttendanceRecords(employeeId?: number, yearMonth?: string) {
   const db = await getDb();
   if (!db) return [];
-
   const conditions = [];
   if (employeeId) conditions.push(eq(attendanceRecords.employeeId, employeeId));
   if (yearMonth) {
+    // 締日ベースの集計期間: 前月(closingDay+1)日 〜 当月closingDay日
+    const settings = await getPayrollSettings();
+    const closingDay = settings?.closingDay ?? 25;
     const [year, month] = yearMonth.split("-").map(Number);
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 0, 23, 59, 59);
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const prevYear = month === 1 ? year - 1 : year;
+    const start = new Date(prevYear, prevMonth - 1, closingDay + 1, 0, 0, 0);
+    const end = new Date(year, month - 1, closingDay, 23, 59, 59);
     conditions.push(gte(attendanceRecords.checkIn, start));
     conditions.push(lte(attendanceRecords.checkIn, end));
   }

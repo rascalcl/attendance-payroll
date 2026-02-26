@@ -121,3 +121,7 @@
 ## バグ修正
 - [x] 出勤ボタンを押すと「Rendered fewer hooks than expected」エラーが発生する（ResidentTaxTab/EmploymentInsuranceTabのHooksルール違反を修正）
 - [x] 出勤ボタンを押すと「Rendered fewer hooks than expected」エラーが依然発生する（根本原因を再調査して修正）
+
+## バグ修正（v1.15）
+- [x] 給与計算ロジックが月単位で計算されており、締日を考慮していない。締日25日の場合「XX月分」は前月26日〜当月25日の出勤を集計するよう修正
+- [x] ダミーデータの11月分給与明細を削除し、正しい締日ベースで再投入
