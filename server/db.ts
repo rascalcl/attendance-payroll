@@ -388,10 +388,13 @@ export async function upsertPayrollRecord(data: {
   }
 }
 
-export async function getMonthlyPayrollSummary() {
+export async function getMonthlyPayrollSummary(fromYM?: string, toYM?: string) {
   const db = await getDb();
   if (!db) return [];
-  return db
+  const conditions = [];
+  if (fromYM) conditions.push(gte(payrollRecords.yearMonth, fromYM));
+  if (toYM) conditions.push(lte(payrollRecords.yearMonth, toYM));
+  const query = db
     .select({
       yearMonth: payrollRecords.yearMonth,
       totalNetWage: sql<number>`SUM(CAST(${payrollRecords.netWage} AS DECIMAL(15,2)))`.as("totalNetWage"),
@@ -399,6 +402,10 @@ export async function getMonthlyPayrollSummary() {
     .from(payrollRecords)
     .groupBy(payrollRecords.yearMonth)
     .orderBy(payrollRecords.yearMonth);
+  if (conditions.length > 0) {
+    return query.where(and(...conditions));
+  }
+  return query;
 }
 
 /**
@@ -462,6 +469,20 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
       overtimeMinutes += workMin - overtimeThreshold;
     } else {
       normalWorkMinutes += workMin;
+    }
+  }
+
+  // 月合計労働時間を15分単位で切り捨て（例: 116:18 → 116:15、78:09 → 78:00）
+  const totalWorkMinutes = normalWorkMinutes + overtimeMinutes;
+  const truncatedTotalMinutes = Math.floor(totalWorkMinutes / 15) * 15;
+  const cutMinutes = totalWorkMinutes - truncatedTotalMinutes;
+  // 切り捨て分をnormalWorkMinutesから引く（normalが不足する場合はovertimeから引く）
+  if (cutMinutes > 0) {
+    if (normalWorkMinutes >= cutMinutes) {
+      normalWorkMinutes -= cutMinutes;
+    } else {
+      overtimeMinutes -= cutMinutes - normalWorkMinutes;
+      normalWorkMinutes = 0;
     }
   }
 

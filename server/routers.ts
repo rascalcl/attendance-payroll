@@ -498,9 +498,11 @@ export const appRouter = router({
         return getPayrollRecords(input.employeeId, input.yearMonth);
       }),
 
-    monthlySummary: adminOrAccountingProcedure.query(async () => {
-      return getMonthlyPayrollSummary();
-    }),
+    monthlySummary: adminOrAccountingProcedure
+      .input(z.object({ fromYM: z.string().optional(), toYM: z.string().optional() }).optional())
+      .query(async ({ input }) => {
+        return getMonthlyPayrollSummary(input?.fromYM, input?.toYM);
+      }),
 
     getMyPayslip: protectedProcedure
       .input(z.object({ yearMonth: z.string() }))
