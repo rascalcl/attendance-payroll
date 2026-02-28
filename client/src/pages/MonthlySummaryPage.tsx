@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { getYearMonthOptionsWithClosingDay, getDefaultYearMonth } from "@/lib/utils";
 import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -28,6 +29,7 @@ function formatMinutes(m: number | null | undefined) {
 }
 
 /** 過去N ヶ月分の年月オプションを生成（新しい順） */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function getYearMonthOptions(count = 24) {
   const options: { value: string; label: string }[] = [];
   const now = new Date();
@@ -42,7 +44,7 @@ function getYearMonthOptions(count = 24) {
 
 export default function MonthlySummaryPage() {
   const now = new Date();
-  const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const currentYM = getDefaultYearMonth(25);
 
   // デフォルト：過去12ヶ月（13ヶ月前の月 〜 当月）
   const defaultFrom = useMemo(() => {
@@ -56,7 +58,9 @@ export default function MonthlySummaryPage() {
   const [selectedYM, setSelectedYM] = useState<string | null>(null);
   const [showDetail, setShowDetail] = useState(false);
 
-  const ymOptions = useMemo(() => getYearMonthOptions(24), []);
+  const payrollSettings = trpc.payroll.settings.useQuery();
+  const closingDay = payrollSettings.data?.closingDay ?? 25;
+  const ymOptions = useMemo(() => getYearMonthOptionsWithClosingDay(closingDay, 24), [closingDay]);
 
   const summary = trpc.payroll.monthlySummary.useQuery({ fromYM, toYM });
   const detailRecords = trpc.payroll.list.useQuery(

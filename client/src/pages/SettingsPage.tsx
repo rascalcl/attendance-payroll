@@ -142,13 +142,16 @@ export default function SettingsPage() {
   const settings = trpc.payroll.settings.useQuery();
   const utils = trpc.useUtils();
 
-  const [closingDay, setClosingDay] = useState<number>(25);
-  const [overtimeHours, setOvertimeHours] = useState<number>(8);
+  const [closingDay, setClosingDay] = useState<number | null>(null);
+  const [overtimeHours, setOvertimeHours] = useState<number | null>(null);
+  const [autoCalcHour, setAutoCalcHour] = useState<number | null>(null);
 
   useEffect(() => {
     if (settings.data) {
+      // サーバーデータが取得できてから初めてstateを設定する（デフォルト値での上書きを防止）
       setClosingDay(settings.data.closingDay);
       setOvertimeHours(Math.round(settings.data.overtimeThresholdMinutes / 60));
+      setAutoCalcHour((settings.data as any).autoCalcHour ?? 19);
     }
   }, [settings.data]);
 
@@ -161,17 +164,26 @@ export default function SettingsPage() {
   });
 
   const handleSave = () => {
+    if (closingDay === null || overtimeHours === null || autoCalcHour === null) {
+      toast.error("設定を読み込んでから保存してください");
+      return;
+    }
     if (closingDay < 1 || closingDay > 31) {
-      toast.error("締日は1〜31の間で設定してください");
+      toast.error("締日は1～31の間で設定してください");
       return;
     }
     if (overtimeHours < 1 || overtimeHours > 24) {
-      toast.error("残業判定時間は1〜24時間の間で設定してください");
+      toast.error("残業判定時間は1～24時間の間で設定してください");
+      return;
+    }
+    if (autoCalcHour < 0 || autoCalcHour > 23) {
+      toast.error("自動再計算時刻は0～23時の間で設定してください");
       return;
     }
     updateSettings.mutate({
       closingDay,
       overtimeThresholdMinutes: overtimeHours * 60,
+      autoCalcHour,
     });
   };
 
@@ -216,7 +228,7 @@ export default function SettingsPage() {
                   type="number"
                   min={1}
                   max={31}
-                  value={closingDay}
+                  value={closingDay ?? ""}
                   onChange={(e) => setClosingDay(Number(e.target.value))}
                   className="w-24"
                 />
@@ -224,6 +236,32 @@ export default function SettingsPage() {
               </div>
               <p className="text-xs text-muted-foreground">
                 例：25に設定すると、前月26日〜当月25日が1ヶ月の集計期間になります。
+              </p>
+            </div>
+          </div>
+
+          {/* 自動再計算設定 */}
+          <div className="bg-card rounded-xl border border-border p-4 space-y-4">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-muted-foreground" />
+              <h2 className="text-sm font-semibold text-foreground">自動再計算設定</h2>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="autoCalcHour">自動再計算の実行時刻（日本時間）</Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="autoCalcHour"
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={autoCalcHour ?? ""}
+                  onChange={(e) => setAutoCalcHour(Number(e.target.value))}
+                  className="w-24"
+                />
+                <span className="text-sm text-muted-foreground">時</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                毎日この時刻に最新月の給与を自動再計算します。デフォルトは19時（19:00）です。
               </p>
             </div>
           </div>
@@ -242,7 +280,7 @@ export default function SettingsPage() {
                   type="number"
                   min={1}
                   max={24}
-                  value={overtimeHours}
+                  value={overtimeHours ?? ""}
                   onChange={(e) => setOvertimeHours(Number(e.target.value))}
                   className="w-24"
                 />
@@ -269,6 +307,12 @@ export default function SettingsPage() {
                     {Math.floor(settings.data.overtimeThresholdMinutes / 60)}時間/日
                   </span>
                 </div>
+                <div>
+                  <span className="text-muted-foreground">自動再計算：</span>
+                  <span className="font-medium text-foreground">
+                    毎日{(settings.data as any).autoCalcHour ?? 19}時
+                  </span>
+                </div>
               </div>
             </div>
           )}
@@ -276,9 +320,9 @@ export default function SettingsPage() {
           <Button
             className="w-full"
             onClick={handleSave}
-            disabled={updateSettings.isPending}
+            disabled={updateSettings.isPending || settings.isLoading || closingDay === null || overtimeHours === null || autoCalcHour === null}
           >
-            {updateSettings.isPending ? "保存中..." : "設定を保存"}
+            {settings.isLoading ? "読み込み中..." : updateSettings.isPending ? "保存中..." : "設定を保存"}
           </Button>
         </TabsContent>
 

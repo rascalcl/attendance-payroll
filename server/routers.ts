@@ -46,6 +46,7 @@ import {
   getEmploymentInsuranceSetting,
   upsertEmploymentInsuranceSetting,
 } from "./db";
+import { schedulePayrollCron } from "./payrollCron";
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
 
@@ -445,10 +446,15 @@ export const appRouter = router({
         z.object({
           closingDay: z.number().min(1).max(31).optional(),
           overtimeThresholdMinutes: z.number().optional(),
+          autoCalcHour: z.number().min(0).max(23).optional(),
         })
       )
       .mutation(async ({ input }) => {
         await updatePayrollSettings(input);
+        // autoCalcHourが変更された場合はcronジョブを再スケジュール
+        if (input.autoCalcHour !== undefined) {
+          schedulePayrollCron(input.autoCalcHour);
+        }
         return { success: true };
       }),
 

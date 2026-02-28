@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { Download, ChevronDown, ChevronUp } from "lucide-react";
+import { getYearMonthOptionsWithClosingDay, getDefaultYearMonth } from "@/lib/utils";
 
 function formatYen(n: number | string | null | undefined) {
   return `¥${Number(n ?? 0).toLocaleString()}`;
@@ -38,17 +39,7 @@ function toJSTDate(d: Date | string | null | undefined): string {
   return `${mo}/${day}`;
 }
 
-function getYearMonthOptions() {
-  const options = [];
-  const now = new Date();
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const label = `${d.getFullYear()}年${d.getMonth() + 1}月`;
-    options.push({ value: ym, label });
-  }
-  return options;
-}
+
 
 async function generatePayslipPdf(record: any, employee: any, yearMonth: string) {
   const { jsPDF } = await import("jspdf");
@@ -155,9 +146,9 @@ export default function PayslipPage() {
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [showAttendance, setShowAttendance] = useState(false);
 
-  const now = new Date();
-  const defaultYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const [yearMonth, setYearMonth] = useState(defaultYM);
+  const settings = trpc.payroll.settings.useQuery();
+  const closingDay = settings.data?.closingDay ?? 25;
+  const [yearMonth, setYearMonth] = useState(() => getDefaultYearMonth(25));
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | undefined>();
 
   const employees = trpc.employees.list.useQuery(undefined, { enabled: isAdminOrAccounting });
@@ -178,7 +169,7 @@ export default function PayslipPage() {
     { enabled: isAdmin && !!selectedEmployeeId && showAttendance }
   );
 
-  const ymOptions = getYearMonthOptions();
+  const ymOptions = getYearMonthOptionsWithClosingDay(closingDay, 18);
 
   let displayRecord: any = null;
   let displayEmployee: any = null;
@@ -296,50 +287,7 @@ export default function PayslipPage() {
                   <span className="text-sm text-muted-foreground">残業勤務時間</span>
                   <span className="text-sm font-medium text-foreground">{formatMinutes(displayRecord.overtimeMinutes)}</span>
                 </div>
-                {/* 15分切り捨て根拠 */}
-                <div className="mt-2 rounded-lg bg-muted/50 px-3 py-2.5 space-y-1.5 border border-border/60">
-                  <p className="text-xs font-semibold text-muted-foreground">　15分単位切り捨ての内訳】</p>
-                  {/* 通常労働時間 */}
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium text-muted-foreground">通常労働時間</p>
-                    <div className="flex justify-between text-xs text-muted-foreground pl-2">
-                      <span>切り捨て前</span>
-                      <span className="font-medium">{formatMinutes(rawNormalMin)}</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-muted-foreground pl-2">
-                      <span>切り捨て分</span>
-                      <span className="font-medium text-orange-500">－{cutNormalMin}分</span>
-                    </div>
-                    <div className="flex justify-between text-xs font-semibold text-foreground pl-2">
-                      <span>計算対象（切り捨て後）</span>
-                      <span>{formatMinutes(truncNormalMin)}</span>
-                    </div>
-                  </div>
-                  {/* 残業時間 */}
-                  <div className="space-y-1 border-t border-border/40 pt-1.5">
-                    <p className="text-xs font-medium text-muted-foreground">残業時間</p>
-                    <div className="flex justify-between text-xs text-muted-foreground pl-2">
-                      <span>切り捨て前</span>
-                      <span className="font-medium">{formatMinutes(rawOvertimeMin)}</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-muted-foreground pl-2">
-                      <span>切り捨て分</span>
-                      <span className="font-medium text-orange-500">－{cutOvertimeMin}分</span>
-                    </div>
-                    <div className="flex justify-between text-xs font-semibold text-foreground pl-2">
-                      <span>計算対象（切り捨て後）</span>
-                      <span>{formatMinutes(truncOvertimeMin)}</span>
-                    </div>
-                  </div>
-                  {/* 合計 */}
-                  <div className="flex justify-between text-xs font-bold text-foreground border-t border-border/60 pt-1.5">
-                    <span>合計（切り捨て後）</span>
-                    <span>{formatMinutes(truncMin)}</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground/70 leading-relaxed">
-                    通常労働時間・残業時間それぞれの月合計を独立に15分単位で切り捨てて給与計算に使用します。
-                  </p>
-                </div>
+
               </div>
             </div>
 

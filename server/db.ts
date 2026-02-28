@@ -290,12 +290,12 @@ export async function getPayrollSettings() {
   return created.length > 0 ? created[0] : null;
 }
 
-export async function updatePayrollSettings(data: { closingDay?: number; overtimeThresholdMinutes?: number }) {
+export async function updatePayrollSettings(data: { closingDay?: number; overtimeThresholdMinutes?: number; autoCalcHour?: number }) {
   const db = await getDb();
   if (!db) return;
   const existing = await db.select().from(payrollSettings).limit(1);
   if (existing.length === 0) {
-    await db.insert(payrollSettings).values({ closingDay: 25, overtimeThresholdMinutes: 480, ...data });
+    await db.insert(payrollSettings).values({ closingDay: 25, overtimeThresholdMinutes: 480, autoCalcHour: 19, ...data });
   } else {
     await db.update(payrollSettings).set(data).where(eq(payrollSettings.id, existing[0].id));
   }

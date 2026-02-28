@@ -7,6 +7,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { initPayrollCron } from "../payrollCron";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -60,6 +61,11 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
+
+  // 給与自動再計算cronジョブを初期化
+  initPayrollCron().catch((err) =>
+    console.error("[PayrollCron] 初期化エラー:", err)
+  );
 }
 
 startServer().catch(console.error);

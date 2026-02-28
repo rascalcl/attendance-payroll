@@ -88,6 +88,7 @@ export const payrollSettings = mysqlTable("payroll_settings", {
   id: int("id").autoincrement().primaryKey(),
   closingDay: int("closingDay").default(25).notNull(), // 締日（1-31）
   overtimeThresholdMinutes: int("overtimeThresholdMinutes").default(480).notNull(), // 残業判定（分）デフォルト8時間
+  autoCalcHour: int("autoCalcHour").default(19).notNull(), // 自動再計算時刻（JST）デフォルト19時
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
