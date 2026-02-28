@@ -670,7 +670,6 @@ export const appRouter = router({
         return { success: true };
       }),
   }),
-  // ─── 雇用保険設定 ───────────────────────────────────────────────
   employmentInsurance: router({
     /** 雇用保険設定を取得 */
     get: protectedProcedure

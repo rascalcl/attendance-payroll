@@ -1,0 +1,9 @@
+{
+  "query": "\nUPDATE attendance_records \nSET \n  checkIn = DATE_SUB(checkIn, INTERVAL 5 HOUR),\n  checkOut = CASE WHEN checkOut IS NOT NULL THEN DATE_SUB(checkOut, INTERVAL 5 HOUR) ELSE NULL END;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute \nUPDATE attendance_records \nSET \n  checkIn = DATE_SUB(checkIn, INTERVAL 5 HOUR),\n  checkOut = CASE WHEN checkOut IS NOT NULL THEN DATE_SUB(checkOut, INTERVAL 5 HOUR) ELSE NULL END;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1659
+}

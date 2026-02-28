@@ -1,0 +1,8 @@
+{
+  "query": "\nSELECT e.name, p.year_month, p.gross_pay, p.net_pay, p.work_days\nFROM payroll_records p\nJOIN employees e ON p.employee_id = e.id\nWHERE e.name = '奥野 勝彦' AND p.year_month IN ('2026-01','2026-02')\nORDER BY p.year_month;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute \nSELECT e.name, p.year_month, p.gross_pay, p.net_pay, p.work_days\nFROM payroll_records p\nJOIN employees e ON p.employee_id = e.id\nWHERE e.name = '奥野 勝彦' AND p.year_month IN ('2026-01','2026-02')\nORDER BY p.year_month;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 2: Unknown column 'p.employee_id' in 'on clause'"
+  ]
+}
