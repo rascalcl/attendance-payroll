@@ -105,6 +105,8 @@ export const payrollRecords = mysqlTable("payroll_records", {
   normalWorkMinutes: int("normalWorkMinutes").default(0).notNull(),
   overtimeMinutes: int("overtimeMinutes").default(0).notNull(),
   rawWorkMinutes: int("rawWorkMinutes").default(0).notNull(), // 15分切り捨て前の合計労働時間（分）
+  rawNormalWorkMinutes: int("rawNormalWorkMinutes").default(0).notNull(), // 15分切り捨て前の通常労働時間（分）
+  rawOvertimeMinutes: int("rawOvertimeMinutes").default(0).notNull(), // 15分切り捨て前の残業時間（分）
   hourlyWage: decimal("hourlyWage", { precision: 10, scale: 2 }).notNull(),
   normalWage: decimal("normalWage", { precision: 10, scale: 2 }).default("0").notNull(),
   overtimeWage: decimal("overtimeWage", { precision: 10, scale: 2 }).default("0").notNull(),

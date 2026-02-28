@@ -211,14 +211,19 @@ export default function PayslipPage() {
     }
   };
 
-  // 切り捨て前の合計分数（rawWorkMinutesがなければ通常+残業で代用）
-  const rawMin = displayRecord
-    ? (displayRecord.rawWorkMinutes ?? ((displayRecord.normalWorkMinutes ?? 0) + (displayRecord.overtimeMinutes ?? 0)))
+  // 切り捨て前の分数
+  const rawNormalMin = displayRecord
+    ? (displayRecord.rawNormalWorkMinutes ?? displayRecord.normalWorkMinutes ?? 0)
     : 0;
-  const truncMin = displayRecord
-    ? ((displayRecord.normalWorkMinutes ?? 0) + (displayRecord.overtimeMinutes ?? 0))
+  const rawOvertimeMin = displayRecord
+    ? (displayRecord.rawOvertimeMinutes ?? displayRecord.overtimeMinutes ?? 0)
     : 0;
-  const cutMin = rawMin - truncMin;
+  const rawMin = rawNormalMin + rawOvertimeMin;
+  const truncNormalMin = displayRecord ? (displayRecord.normalWorkMinutes ?? 0) : 0;
+  const truncOvertimeMin = displayRecord ? (displayRecord.overtimeMinutes ?? 0) : 0;
+  const truncMin = truncNormalMin + truncOvertimeMin;
+  const cutNormalMin = rawNormalMin - truncNormalMin;
+  const cutOvertimeMin = rawOvertimeMin - truncOvertimeMin;
 
   return (
     <div className="px-4 py-4 space-y-4">
@@ -293,21 +298,46 @@ export default function PayslipPage() {
                 </div>
                 {/* 15分切り捨て根拠 */}
                 <div className="mt-2 rounded-lg bg-muted/50 px-3 py-2.5 space-y-1.5 border border-border/60">
-                  <p className="text-xs font-semibold text-muted-foreground">【15分単位切り捨ての内訳】</p>
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>集計合計時間（切り捨て前）</span>
-                    <span className="font-medium">{formatMinutes(rawMin)}</span>
+                  <p className="text-xs font-semibold text-muted-foreground">　15分単位切り捨ての内訳】</p>
+                  {/* 通常労働時間 */}
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-muted-foreground">通常労働時間</p>
+                    <div className="flex justify-between text-xs text-muted-foreground pl-2">
+                      <span>切り捨て前</span>
+                      <span className="font-medium">{formatMinutes(rawNormalMin)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs text-muted-foreground pl-2">
+                      <span>切り捨て分</span>
+                      <span className="font-medium text-orange-500">－{cutNormalMin}分</span>
+                    </div>
+                    <div className="flex justify-between text-xs font-semibold text-foreground pl-2">
+                      <span>計算対象（切り捨て後）</span>
+                      <span>{formatMinutes(truncNormalMin)}</span>
+                    </div>
                   </div>
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>切り捨て分</span>
-                    <span className="font-medium text-orange-500">－{cutMin}分</span>
+                  {/* 残業時間 */}
+                  <div className="space-y-1 border-t border-border/40 pt-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">残業時間</p>
+                    <div className="flex justify-between text-xs text-muted-foreground pl-2">
+                      <span>切り捨て前</span>
+                      <span className="font-medium">{formatMinutes(rawOvertimeMin)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs text-muted-foreground pl-2">
+                      <span>切り捨て分</span>
+                      <span className="font-medium text-orange-500">－{cutOvertimeMin}分</span>
+                    </div>
+                    <div className="flex justify-between text-xs font-semibold text-foreground pl-2">
+                      <span>計算対象（切り捨て後）</span>
+                      <span>{formatMinutes(truncOvertimeMin)}</span>
+                    </div>
                   </div>
-                  <div className="flex justify-between text-xs font-semibold text-foreground border-t border-border/60 pt-1.5">
-                    <span>計算対象合計時間（切り捨て後）</span>
+                  {/* 合計 */}
+                  <div className="flex justify-between text-xs font-bold text-foreground border-t border-border/60 pt-1.5">
+                    <span>合計（切り捨て後）</span>
                     <span>{formatMinutes(truncMin)}</span>
                   </div>
                   <p className="text-xs text-muted-foreground/70 leading-relaxed">
-                    月合計の就労時間を15分単位で切り捨てた値を給与計算に使用します。例：115時間18分 → 115時間15分
+                    通常労働時間・残業時間それぞれの月合計を独立に15分単位で切り捨てて給与計算に使用します。
                   </p>
                 </div>
               </div>

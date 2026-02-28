@@ -323,6 +323,8 @@ export async function upsertPayrollRecord(data: {
   normalWorkMinutes: number;
   overtimeMinutes: number;
   rawWorkMinutes?: number;
+  rawNormalWorkMinutes?: number;
+  rawOvertimeMinutes?: number;
   hourlyWage: number;
   normalWage: number;
   overtimeWage: number;
@@ -354,6 +356,8 @@ export async function upsertPayrollRecord(data: {
     normalWorkMinutes: data.normalWorkMinutes,
     overtimeMinutes: data.overtimeMinutes,
     rawWorkMinutes: data.rawWorkMinutes ?? 0,
+    rawNormalWorkMinutes: data.rawNormalWorkMinutes ?? 0,
+    rawOvertimeMinutes: data.rawOvertimeMinutes ?? 0,
     hourlyWage: String(data.hourlyWage),
     normalWage: String(data.normalWage),
     overtimeWage: String(data.overtimeWage),
@@ -474,19 +478,12 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
     }
   }
 
-  // 月合計労働時間を15分単位で切り捨て（例: 116:18 → 116:15、78:09 → 78:00）
+  // 通常時間・残業時間をそれぞれ独立に15分単位で切り捨て
+  const rawNormalWorkMinutes = normalWorkMinutes;
+  const rawOvertimeMinutes = overtimeMinutes;
   const totalWorkMinutes = normalWorkMinutes + overtimeMinutes;
-  const truncatedTotalMinutes = Math.floor(totalWorkMinutes / 15) * 15;
-  const cutMinutes = totalWorkMinutes - truncatedTotalMinutes;
-  // 切り捨て分をnormalWorkMinutesから引く（normalが不足する場合はovertimeから引く）
-  if (cutMinutes > 0) {
-    if (normalWorkMinutes >= cutMinutes) {
-      normalWorkMinutes -= cutMinutes;
-    } else {
-      overtimeMinutes -= cutMinutes - normalWorkMinutes;
-      normalWorkMinutes = 0;
-    }
-  }
+  normalWorkMinutes = Math.floor(normalWorkMinutes / 15) * 15;
+  overtimeMinutes = Math.floor(overtimeMinutes / 15) * 15;
 
   const normalWage = Math.floor((normalWorkMinutes / 60) * hourlyWage);
   const overtimeWage = Math.floor((overtimeMinutes / 60) * overtimeWageRate);
@@ -596,6 +593,8 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
     normalWorkMinutes,
     overtimeMinutes,
     rawWorkMinutes: totalWorkMinutes, // 15分切り捨て前の合計労働時間
+    rawNormalWorkMinutes, // 15分切り捨て前の通常労働時間
+    rawOvertimeMinutes, // 15分切り捨て前の残業時間
     hourlyWage,
     normalWage,
     overtimeWage,
