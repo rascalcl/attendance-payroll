@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "1a457b16-6b0c-4aa6-912b-f07fcdcb9b49",
-  "prevId": "349e06a8-b684-498c-b867-f8d2419a3696",
+  "id": "07760355-4444-4561-a6c4-5893f38c9ee8",
+  "prevId": "1a457b16-6b0c-4aa6-912b-f07fcdcb9b49",
   "tables": {
     "attendance_records": {
       "name": "attendance_records",
@@ -768,6 +768,14 @@
           "autoincrement": false,
           "default": 0
         },
+        "rawWorkMinutes": {
+          "name": "rawWorkMinutes",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "hourlyWage": {
           "name": "hourlyWage",
           "type": "decimal(10,2)",
@@ -1455,9 +1463,7 @@
   "views": {},
   "_meta": {
     "schemas": {},
-    "tables": {
-      "\"emp_emp_insurance\"": "\"employee_employment_insurance_settings\""
-    },
+    "tables": {},
     "columns": {}
   },
   "internal": {

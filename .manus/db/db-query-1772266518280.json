@@ -1,0 +1,17 @@
+{
+  "query": "SELECT * FROM payroll_settings",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT * FROM payroll_settings",
+  "rows": [
+    {
+      "id": "1",
+      "closingDay": "25",
+      "overtimeThresholdMinutes": "600",
+      "createdAt": "2026-02-21 07:21:19",
+      "updatedAt": "2026-02-28 08:09:38"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tclosingDay\tovertimeThresholdMinutes\tcreatedAt\tupdatedAt\n1\t25\t600\t2026-02-21 07:21:19\t2026-02-28 08:09:38\n",
+  "stderr": "",
+  "execution_time_ms": 1549
+}

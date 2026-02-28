@@ -1,0 +1,1 @@
+ALTER TABLE `payroll_records` ADD `rawWorkMinutes` int DEFAULT 0 NOT NULL;

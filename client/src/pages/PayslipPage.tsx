@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { Download } from "lucide-react";
+import { Download, ChevronDown, ChevronUp } from "lucide-react";
 
 function formatYen(n: number | string | null | undefined) {
   return `¥${Number(n ?? 0).toLocaleString()}`;
@@ -16,6 +16,26 @@ function formatMinutes(m: number | null | undefined) {
   const h = Math.floor(m / 60);
   const min = m % 60;
   return `${h}:${String(min).padStart(2, "0")}`;
+}
+
+/** UTC+9（JST）で時刻を HH:MM 形式に変換 */
+function toJSTTime(d: Date | string | null | undefined): string {
+  if (!d) return "-";
+  const dt = d instanceof Date ? d : new Date(d);
+  const jst = new Date(dt.getTime() + 9 * 60 * 60 * 1000);
+  const h = String(jst.getUTCHours()).padStart(2, "0");
+  const m = String(jst.getUTCMinutes()).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+/** UTC+9（JST）で日付を MM/DD 形式に変換 */
+function toJSTDate(d: Date | string | null | undefined): string {
+  if (!d) return "-";
+  const dt = d instanceof Date ? d : new Date(d);
+  const jst = new Date(dt.getTime() + 9 * 60 * 60 * 1000);
+  const mo = String(jst.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(jst.getUTCDate()).padStart(2, "0");
+  return `${mo}/${day}`;
 }
 
 function getYearMonthOptions() {
@@ -34,12 +54,10 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
-  // フォント設定（日本語対応のためBase64埋め込みは省略し、英語で出力）
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 20;
   let y = 20;
 
-  // タイトル
   doc.setFontSize(18);
   doc.setFont("helvetica", "bold");
   doc.text("PAYSLIP", pageWidth / 2, y, { align: "center" });
@@ -51,7 +69,6 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
   doc.text(`${ymLabel} - ${employee?.name ?? "Employee"}`, pageWidth / 2, y, { align: "center" });
   y += 12;
 
-  // 区切り線
   doc.setLineWidth(0.5);
   doc.line(margin, y, pageWidth - margin, y);
   y += 8;
@@ -74,9 +91,12 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
     y += 5;
   };
 
-  // 勤怠情報
   addSection("Attendance");
   addRow("Work Days", `${record.workDays ?? 0} days`);
+  const rawMin = record.rawWorkMinutes ?? (record.normalWorkMinutes + record.overtimeMinutes);
+  const truncMin = (record.normalWorkMinutes ?? 0) + (record.overtimeMinutes ?? 0);
+  addRow("Total Hours (raw)", formatMinutes(rawMin));
+  addRow("Total Hours (truncated)", formatMinutes(truncMin));
   addRow("Regular Hours", formatMinutes(record.normalWorkMinutes));
   addRow("Overtime Hours", formatMinutes(record.overtimeMinutes));
 
@@ -84,7 +104,6 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
   doc.line(margin, y, pageWidth - margin, y);
   y += 6;
 
-  // 支給
   addSection("Earnings");
   addRow("Hourly Wage", formatYen(record.hourlyWage));
   addRow("Regular Pay", formatYen(record.normalWage));
@@ -98,7 +117,6 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
   doc.line(margin, y, pageWidth - margin, y);
   y += 6;
 
-  // 控除
   addSection("Deductions");
   addRow("Resident Tax", formatYen(record.residentTax));
   addRow("Withholding Tax", formatYen(record.withholdingTax));
@@ -115,13 +133,11 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
   doc.line(margin, y, pageWidth - margin, y);
   y += 8;
 
-  // 差引支給額
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
   doc.text("NET PAY", margin, y);
   doc.text(formatYen(record.netWage), pageWidth - margin, y, { align: "right" });
 
-  // フッター
   y = doc.internal.pageSize.getHeight() - 15;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
@@ -134,8 +150,10 @@ async function generatePayslipPdf(record: any, employee: any, yearMonth: string)
 
 export default function PayslipPage() {
   const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const isAdminOrAccounting = user?.role === "admin" || user?.role === "accounting";
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [showAttendance, setShowAttendance] = useState(false);
 
   const now = new Date();
   const defaultYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -144,8 +162,6 @@ export default function PayslipPage() {
 
   const employees = trpc.employees.list.useQuery(undefined, { enabled: isAdminOrAccounting });
 
-  // 管理者・経理：選択した従業員の給与明細
-  // 従業員：自分の給与明細
   const adminPayslip = trpc.payroll.list.useQuery(
     { employeeId: selectedEmployeeId, yearMonth },
     { enabled: isAdminOrAccounting && !!selectedEmployeeId }
@@ -156,9 +172,14 @@ export default function PayslipPage() {
     { enabled: !isAdminOrAccounting }
   );
 
+  // 管理者のみ：出退勤記録を取得（選択した従業員・選択した年月）
+  const attendanceRecords = trpc.attendance.list.useQuery(
+    { employeeId: selectedEmployeeId, yearMonth },
+    { enabled: isAdmin && !!selectedEmployeeId && showAttendance }
+  );
+
   const ymOptions = getYearMonthOptions();
 
-  // 表示するデータを決定
   let displayRecord: any = null;
   let displayEmployee: any = null;
 
@@ -189,6 +210,15 @@ export default function PayslipPage() {
       setIsGeneratingPdf(false);
     }
   };
+
+  // 切り捨て前の合計分数（rawWorkMinutesがなければ通常+残業で代用）
+  const rawMin = displayRecord
+    ? (displayRecord.rawWorkMinutes ?? ((displayRecord.normalWorkMinutes ?? 0) + (displayRecord.overtimeMinutes ?? 0)))
+    : 0;
+  const truncMin = displayRecord
+    ? ((displayRecord.normalWorkMinutes ?? 0) + (displayRecord.overtimeMinutes ?? 0))
+    : 0;
+  const cutMin = rawMin - truncMin;
 
   return (
     <div className="px-4 py-4 space-y-4">
@@ -249,16 +279,37 @@ export default function PayslipPage() {
             <div>
               <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-2">勤怠情報</h3>
               <div className="space-y-2">
-                {[
-                  { label: "出勤日数", value: `${displayRecord.workDays ?? 0}日` },
-                  { label: "通常勤務時間（h）", value: formatMinutes(displayRecord.normalWorkMinutes) },
-                  { label: "残業勤務時間 切捨", value: formatMinutes(displayRecord.overtimeMinutes) },
-                ].map(({ label, value }) => (
-                  <div key={label} className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">{label}</span>
-                    <span className="text-sm font-medium text-foreground">{value}</span>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">出勤日数</span>
+                  <span className="text-sm font-medium text-foreground">{displayRecord.workDays ?? 0}日</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">通常勤務時間</span>
+                  <span className="text-sm font-medium text-foreground">{formatMinutes(displayRecord.normalWorkMinutes)}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">残業勤務時間</span>
+                  <span className="text-sm font-medium text-foreground">{formatMinutes(displayRecord.overtimeMinutes)}</span>
+                </div>
+                {/* 15分切り捨て根拠 */}
+                <div className="mt-2 rounded-lg bg-muted/50 px-3 py-2.5 space-y-1.5 border border-border/60">
+                  <p className="text-xs font-semibold text-muted-foreground">【15分単位切り捨ての内訳】</p>
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>集計合計時間（切り捨て前）</span>
+                    <span className="font-medium">{formatMinutes(rawMin)}</span>
                   </div>
-                ))}
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>切り捨て分</span>
+                    <span className="font-medium text-orange-500">－{cutMin}分</span>
+                  </div>
+                  <div className="flex justify-between text-xs font-semibold text-foreground border-t border-border/60 pt-1.5">
+                    <span>計算対象合計時間（切り捨て後）</span>
+                    <span>{formatMinutes(truncMin)}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground/70 leading-relaxed">
+                    月合計の就労時間を15分単位で切り捨てた値を給与計算に使用します。例：115時間18分 → 115時間15分
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -298,10 +349,10 @@ export default function PayslipPage() {
               <div className="space-y-2">
                 {[
                   { label: "市県民税", value: formatYen(displayRecord.residentTax), note: null },
-                  { label: "源況徴収税額", value: formatYen(displayRecord.withholdingTax), note: displayRecord.withholdingNote },
+                  { label: "源泉徴収税額", value: formatYen(displayRecord.withholdingTax), note: displayRecord.withholdingNote },
                   { label: "雇用保険金額", value: formatYen(displayRecord.employmentInsurance), note: null },
-                  { label: "健康保険", value: formatYen(displayRecord.healthInsurance), note: null },
-                  { label: "厉生年金", value: formatYen(displayRecord.pensionInsurance), note: null },
+                  { label: "健康保険金額", value: formatYen(displayRecord.healthInsurance), note: null },
+                  { label: "厚生年金", value: formatYen(displayRecord.pensionInsurance), note: null },
                   { label: "所得税", value: formatYen(displayRecord.incomeTax), note: null },
                   { label: "還付金", value: formatYen(displayRecord.refund), note: null },
                   { label: "年末調整額", value: formatYen(displayRecord.yearEndAdjustment), note: null },
@@ -330,6 +381,83 @@ export default function PayslipPage() {
                 <span className="text-2xl font-bold text-primary">{formatYen(displayRecord.netWage)}</span>
               </div>
             </div>
+
+            {/* 出退勤記録一覧（管理者のみ） */}
+            {isAdmin && (
+              <>
+                <Separator />
+                <div>
+                  <button
+                    onClick={() => setShowAttendance((v) => !v)}
+                    className="flex items-center justify-between w-full text-left"
+                  >
+                    <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
+                      出退勤記録一覧（計算根拠）
+                    </h3>
+                    {showAttendance ? (
+                      <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                    )}
+                  </button>
+
+                  {showAttendance && (
+                    <div className="mt-3">
+                      {attendanceRecords.isLoading ? (
+                        <p className="text-xs text-muted-foreground text-center py-4">読み込み中...</p>
+                      ) : !attendanceRecords.data || attendanceRecords.data.length === 0 ? (
+                        <p className="text-xs text-muted-foreground text-center py-4">記録がありません</p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs border-collapse">
+                            <thead>
+                              <tr className="border-b border-border">
+                                <th className="text-left py-1.5 px-1 text-muted-foreground font-medium">日付</th>
+                                <th className="text-center py-1.5 px-1 text-muted-foreground font-medium">出勤</th>
+                                <th className="text-center py-1.5 px-1 text-muted-foreground font-medium">退勤</th>
+                                <th className="text-center py-1.5 px-1 text-muted-foreground font-medium">休憩</th>
+                                <th className="text-right py-1.5 px-1 text-muted-foreground font-medium">勤務</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {attendanceRecords.data.map((item: any) => {
+                                const rec = item.record ?? item;
+                                const checkIn = rec.checkIn ? new Date(rec.checkIn) : null;
+                                const checkOut = rec.checkOut ? new Date(rec.checkOut) : null;
+                                const workMin = checkIn && checkOut
+                                  ? Math.max(0, Math.round((checkOut.getTime() - checkIn.getTime()) / 60000 - (rec.breakMinutes ?? 60)))
+                                  : null;
+                                return (
+                                  <tr key={rec.id} className="border-b border-border/50 hover:bg-muted/30">
+                                    <td className="py-1.5 px-1 text-foreground">{toJSTDate(checkIn)}</td>
+                                    <td className="py-1.5 px-1 text-center text-foreground">{toJSTTime(checkIn)}</td>
+                                    <td className="py-1.5 px-1 text-center text-foreground">{checkOut ? toJSTTime(checkOut) : "－"}</td>
+                                    <td className="py-1.5 px-1 text-center text-muted-foreground">{rec.breakMinutes ?? 60}分</td>
+                                    <td className="py-1.5 px-1 text-right font-medium text-foreground">
+                                      {workMin != null ? formatMinutes(workMin) : "－"}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                            <tfoot>
+                              <tr className="border-t-2 border-border">
+                                <td colSpan={4} className="py-1.5 px-1 text-right font-semibold text-foreground">合計（切り捨て前）</td>
+                                <td className="py-1.5 px-1 text-right font-bold text-foreground">{formatMinutes(rawMin)}</td>
+                              </tr>
+                              <tr>
+                                <td colSpan={4} className="py-1.5 px-1 text-right font-semibold text-foreground">合計（15分切り捨て後）</td>
+                                <td className="py-1.5 px-1 text-right font-bold text-primary">{formatMinutes(truncMin)}</td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* PDFダウンロードボタン */}
             <Button

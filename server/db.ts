@@ -322,6 +322,7 @@ export async function upsertPayrollRecord(data: {
   workDays: number;
   normalWorkMinutes: number;
   overtimeMinutes: number;
+  rawWorkMinutes?: number;
   hourlyWage: number;
   normalWage: number;
   overtimeWage: number;
@@ -352,6 +353,7 @@ export async function upsertPayrollRecord(data: {
     workDays: data.workDays,
     normalWorkMinutes: data.normalWorkMinutes,
     overtimeMinutes: data.overtimeMinutes,
+    rawWorkMinutes: data.rawWorkMinutes ?? 0,
     hourlyWage: String(data.hourlyWage),
     normalWage: String(data.normalWage),
     overtimeWage: String(data.overtimeWage),
@@ -593,6 +595,7 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
     workDays,
     normalWorkMinutes,
     overtimeMinutes,
+    rawWorkMinutes: totalWorkMinutes, // 15分切り捨て前の合計労働時間
     hourlyWage,
     normalWage,
     overtimeWage,

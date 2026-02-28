@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "349e06a8-b684-498c-b867-f8d2419a3696",
-  "prevId": "c557101a-2b31-4a56-b6ac-df6abd8b6929",
+  "id": "74f85a4c-5a3d-45ce-87ee-d961f1f3ea6f",
+  "prevId": "1a457b16-6b0c-4aa6-912b-f07fcdcb9b49",
   "tables": {
     "attendance_records": {
       "name": "attendance_records",
@@ -150,8 +150,8 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
-    "emp_emp_insurance": {
-      "name": "emp_emp_insurance",
+    "employee_employment_insurance_settings": {
+      "name": "employee_employment_insurance_settings",
       "columns": {
         "id": {
           "name": "id",
@@ -211,9 +211,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "emp_emp_insurance_employeeId_employees_id_fk": {
-          "name": "emp_emp_insurance_employeeId_employees_id_fk",
-          "tableFrom": "emp_emp_insurance",
+        "employee_employment_insurance_settings_employeeId_employees_id_fk": {
+          "name": "employee_employment_insurance_settings_employeeId_employees_id_fk",
+          "tableFrom": "employee_employment_insurance_settings",
           "tableTo": "employees",
           "columnsFrom": [
             "employeeId"
@@ -226,16 +226,16 @@
         }
       },
       "compositePrimaryKeys": {
-        "emp_emp_insurance_id": {
-          "name": "emp_emp_insurance_id",
+        "employee_employment_insurance_settings_id": {
+          "name": "employee_employment_insurance_settings_id",
           "columns": [
             "id"
           ]
         }
       },
       "uniqueConstraints": {
-        "emp_emp_insurance_employeeId_unique": {
-          "name": "emp_emp_insurance_employeeId_unique",
+        "employee_employment_insurance_settings_employeeId_unique": {
+          "name": "employee_employment_insurance_settings_employeeId_unique",
           "columns": [
             "employeeId"
           ]
@@ -762,6 +762,14 @@
         },
         "overtimeMinutes": {
           "name": "overtimeMinutes",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "rawWorkMinutes": {
+          "name": "rawWorkMinutes",
           "type": "int",
           "primaryKey": false,
           "notNull": true,
