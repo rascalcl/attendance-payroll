@@ -11,6 +11,9 @@ if (!dbUrl) { console.error('DATABASE_URL not set'); process.exit(1); }
 
 const conn = await mysql.createConnection(dbUrl);
 console.log('DB connected');
+// JSTのまま保存するためセッションのタイムゾーンをJSTに設定
+await conn.execute("SET time_zone = '+09:00'");
+console.log('Session timezone set to JST (+09:00)');
 
 // スプレッドシートCSV取得
 async function fetchSheet(sheetId, sheetName) {
@@ -190,20 +193,32 @@ for (const emp of EMPLOYEES) {
   emailToId[emp.email.toLowerCase()] = { id: empIdMap[emp.email], breakMinutes: emp.breakMinutes };
 }
 
-// 日時パース: "2024/10/29 7:48:09"
+// 日時パース: "2024/10/29 7:48:09" → MySQL datetime文字列（JST直接）
+// Dateオブジェクトを経由せず文字列として直接変換（タイムゾーン変換を回避）
 function parseDateTime(s) {
   const m = s.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2}):?(\d{2})?/);
   if (!m) return null;
-  return new Date(parseInt(m[1]), parseInt(m[2])-1, parseInt(m[3]), parseInt(m[4]), parseInt(m[5]), parseInt(m[6]||0));
+  // MySQL datetime文字列として直接返す（JST値をそのまま保存）
+  return [
+    m[1] + '-' + m[2].padStart(2,'0') + '-' + m[3].padStart(2,'0'),
+    m[4].padStart(2,'0') + ':' + m[5].padStart(2,'0') + ':' + (m[6]||'00').padStart(2,'0')
+  ].join(' ');
 }
 
 function toMySQLDatetime(d) {
-  return d.getFullYear() + '-' +
-    String(d.getMonth()+1).padStart(2,'0') + '-' +
-    String(d.getDate()).padStart(2,'0') + ' ' +
-    String(d.getHours()).padStart(2,'0') + ':' +
-    String(d.getMinutes()).padStart(2,'0') + ':' +
-    String(d.getSeconds()).padStart(2,'0');
+  // parseDateTime が文字列を返すようになったため、そのまま返す
+  return d;
+}
+
+// 労働時間計算用（文字列から分数を計算）
+function calcWorkMinutes(checkInStr, checkOutStr) {
+  const toMs = s => {
+    const [date, time] = s.split(' ');
+    const [y,mo,d] = date.split('-').map(Number);
+    const [h,mi,sec] = time.split(':').map(Number);
+    return new Date(y, mo-1, d, h, mi, sec||0).getTime();
+  };
+  return Math.round((toMs(checkOutStr) - toMs(checkInStr)) / 60000);
 }
 
 let attendanceCount = 0, skipped = 0;
@@ -224,7 +239,7 @@ for (let i = 1; i < attendanceRows.length; i++) {
   
   // スプレッドシートの休憩列（row[4]）を優先、なければ従業員デフォルト
   const breakMins = row[4] !== undefined && row[4] !== '' ? parseNum(row[4]) : empInfo.breakMinutes;
-  const totalMins = Math.round((checkOut - checkIn) / 60000);
+  const totalMins = calcWorkMinutes(checkIn, checkOut);
   const workMins  = Math.max(0, totalMins - breakMins);
   
   validRows.push([empInfo.id, toMySQLDatetime(checkIn), toMySQLDatetime(checkOut), breakMins, workMins]);

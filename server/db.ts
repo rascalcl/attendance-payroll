@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import { createPool } from "mysql2";
 import {
   AttendanceRecord,
   Employee,
@@ -33,7 +34,9 @@ let _db: ReturnType<typeof drizzle> | null = null;
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      // timezone: 'Z' を指定してmysql2がTIMESTAMP値をUTCとして正しく解釈するようにする
+      const pool = createPool({ uri: process.env.DATABASE_URL, timezone: 'Z' });
+      _db = drizzle(pool);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
