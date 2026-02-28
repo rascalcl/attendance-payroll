@@ -13,7 +13,26 @@ import { cn } from "@/lib/utils";
 
 function formatDateTime(d: Date | null | undefined) {
   if (!d) return "-";
-  return new Date(d).toLocaleString("ja-JP", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return new Date(d).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+// DateをJST基準のdatetime-local input用文字列に変換（例: "2026-01-30T08:59"）
+function toJSTInputValue(d: Date | null | undefined): string {
+  if (!d) return "";
+  const jst = new Date(new Date(d).toLocaleString("en-US", { timeZone: "Asia/Tokyo" }));
+  const yyyy = jst.getFullYear();
+  const mm = String(jst.getMonth() + 1).padStart(2, "0");
+  const dd = String(jst.getDate()).padStart(2, "0");
+  const hh = String(jst.getHours()).padStart(2, "0");
+  const min = String(jst.getMinutes()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+}
+
+// JST基準のdatetime-local文字列をUTC Dateに変換
+function fromJSTInputValue(s: string): Date | undefined {
+  if (!s) return undefined;
+  // "2026-01-30T08:59" をJSTとして解釈してUTCに変換
+  return new Date(s + ":00+09:00");
 }
 
 function formatMinutes(m: number | null | undefined) {
@@ -73,8 +92,8 @@ export default function AttendanceRecordsPage() {
   const handleEdit = (record: any) => {
     setEditRecord(record);
     setEditForm({
-      checkIn: record.record.checkIn ? new Date(record.record.checkIn).toISOString().slice(0, 16) : "",
-      checkOut: record.record.checkOut ? new Date(record.record.checkOut).toISOString().slice(0, 16) : "",
+      checkIn: toJSTInputValue(record.record.checkIn),
+      checkOut: toJSTInputValue(record.record.checkOut),
       breakMinutes: record.record.breakMinutes ?? 60,
       note: record.record.note ?? "",
     });
@@ -84,8 +103,8 @@ export default function AttendanceRecordsPage() {
     if (!editRecord) return;
     updateMutation.mutate({
       id: editRecord.record.id,
-      checkIn: editForm.checkIn ? new Date(editForm.checkIn) : undefined,
-      checkOut: editForm.checkOut ? new Date(editForm.checkOut) : null,
+      checkIn: editForm.checkIn ? fromJSTInputValue(editForm.checkIn) : undefined,
+      checkOut: editForm.checkOut ? fromJSTInputValue(editForm.checkOut) ?? null : null,
       breakMinutes: editForm.breakMinutes,
       note: editForm.note,
     });
