@@ -11,27 +11,37 @@ import { toast } from "sonner";
 import { Pencil, Trash2, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// UTC の Date を JST（UTC+9）に変換して各フィールドを返す（toLocaleString 非依存）
+function toJSTFields(d: Date) {
+  const offsetMs = 9 * 60 * 60 * 1000;
+  const jstMs = d.getTime() + offsetMs;
+  const jst = new Date(jstMs);
+  return {
+    year: jst.getUTCFullYear(),
+    month: jst.getUTCMonth() + 1,
+    day: jst.getUTCDate(),
+    hours: jst.getUTCHours(),
+    minutes: jst.getUTCMinutes(),
+  };
+}
+
+// 一覧表示用: "MM/DD HH:mm"
 function formatDateTime(d: Date | null | undefined) {
   if (!d) return "-";
-  return new Date(d).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const j = toJSTFields(new Date(d));
+  return `${String(j.month).padStart(2, "0")}/${String(j.day).padStart(2, "0")} ${String(j.hours).padStart(2, "0")}:${String(j.minutes).padStart(2, "0")}`;
 }
 
-// DateをJST基準のdatetime-local input用文字列に変換（例: "2026-01-30T08:59"）
+// 編集フォーム用: "YYYY-MM-DDTHH:mm"
 function toJSTInputValue(d: Date | null | undefined): string {
   if (!d) return "";
-  const jst = new Date(new Date(d).toLocaleString("en-US", { timeZone: "Asia/Tokyo" }));
-  const yyyy = jst.getFullYear();
-  const mm = String(jst.getMonth() + 1).padStart(2, "0");
-  const dd = String(jst.getDate()).padStart(2, "0");
-  const hh = String(jst.getHours()).padStart(2, "0");
-  const min = String(jst.getMinutes()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+  const j = toJSTFields(new Date(d));
+  return `${j.year}-${String(j.month).padStart(2, "0")}-${String(j.day).padStart(2, "0")}T${String(j.hours).padStart(2, "0")}:${String(j.minutes).padStart(2, "0")}`;
 }
 
-// JST基準のdatetime-local文字列をUTC Dateに変換
+// JST の datetime-local 文字列を UTC Date に変換
 function fromJSTInputValue(s: string): Date | undefined {
   if (!s) return undefined;
-  // "2026-01-30T08:59" をJSTとして解釈してUTCに変換
   return new Date(s + ":00+09:00");
 }
 

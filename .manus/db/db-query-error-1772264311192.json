@@ -1,0 +1,8 @@
+{
+  "query": "SELECT id, employee_id, check_in, check_out, CONVERT_TZ(check_in, '+00:00', '+09:00') as check_in_jst, CONVERT_TZ(check_out, '+00:00', '+09:00') as check_out_jst FROM attendance_records WHERE employee_id = 1 AND DATE(CONVERT_TZ(check_in, '+00:00', '+09:00')) = '2026-01-30' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT id, employee_id, check_in, check_out, CONVERT_TZ(check_in, '+00:00', '+09:00') as check_in_jst, CONVERT_TZ(check_out, '+00:00', '+09:00') as check_out_jst FROM attendance_records WHERE employee_id = 1 AND DATE(CONVERT_TZ(check_in, '+00:00', '+09:00')) = '2026-01-30' LIMIT 5;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'employee_id' in 'where clause'"
+  ]
+}

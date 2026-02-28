@@ -1,0 +1,52 @@
+{
+  "query": "SELECT * FROM attendance_records ORDER BY id LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT * FROM attendance_records ORDER BY id LIMIT 3;",
+  "rows": [
+    {
+      "id": "121577",
+      "employeeId": "60011",
+      "checkIn": "2024-10-28 17:48:09",
+      "checkOut": "2024-10-29 02:32:16",
+      "breakMinutes": "60",
+      "workMinutes": "464",
+      "overtimeMinutes": "0",
+      "note": "NULL",
+      "createdBy": "NULL",
+      "updatedBy": "NULL",
+      "createdAt": "2026-02-26 09:07:05",
+      "updatedAt": "2026-02-28 06:52:26"
+    },
+    {
+      "id": "121578",
+      "employeeId": "60016",
+      "checkIn": "2024-10-28 18:52:12",
+      "checkOut": "2024-10-29 01:42:20",
+      "breakMinutes": "60",
+      "workMinutes": "350",
+      "overtimeMinutes": "0",
+      "note": "NULL",
+      "createdBy": "NULL",
+      "updatedBy": "NULL",
+      "createdAt": "2026-02-26 09:07:05",
+      "updatedAt": "2026-02-28 06:52:26"
+    },
+    {
+      "id": "121579",
+      "employeeId": "60015",
+      "checkIn": "2024-10-28 18:54:54",
+      "checkOut": "2024-10-29 02:05:01",
+      "breakMinutes": "60",
+      "workMinutes": "370",
+      "overtimeMinutes": "0",
+      "note": "NULL",
+      "createdBy": "NULL",
+      "updatedBy": "NULL",
+      "createdAt": "2026-02-26 09:07:05",
+      "updatedAt": "2026-02-28 06:52:26"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\temployeeId\tcheckIn\tcheckOut\tbreakMinutes\tworkMinutes\tovertimeMinutes\tnote\tcreatedBy\tupdatedBy\tcreatedAt\tupdatedAt\n121577\t60011\t2024-10-28 17:48:09\t2024-10-29 02:32:16\t60\t464\t0\tNULL\tNULL\tNULL\t2026-02-26 09:07:05\t2026-02-28 06:52:26\n121578\t60016\t2024-10-28 18:52:12\t2024-10-29 01:42:20\t60\t350\t0\tNULL\tNULL\tNULL\t2026-02-26 09:07:05\t2026-02-28 06:52:26\n121579\t60015\t2024-10-28 18:54:54\t2024-10-29 02:05:01\t60\t370\t0\tNULL\tNULL\tNULL\t2026-02-26 09:07:05\t2026-02-28 06:52:26\n",
+  "stderr": "",
+  "execution_time_ms": 1547
+}

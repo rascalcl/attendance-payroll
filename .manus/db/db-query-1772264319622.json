@@ -1,0 +1,24 @@
+{
+  "query": "SELECT * FROM attendance_records LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT * FROM attendance_records LIMIT 1;",
+  "rows": [
+    {
+      "id": "121577",
+      "employeeId": "60011",
+      "checkIn": "2024-10-28 17:48:09",
+      "checkOut": "2024-10-29 02:32:16",
+      "breakMinutes": "60",
+      "workMinutes": "464",
+      "overtimeMinutes": "0",
+      "note": "NULL",
+      "createdBy": "NULL",
+      "updatedBy": "NULL",
+      "createdAt": "2026-02-26 09:07:05",
+      "updatedAt": "2026-02-28 06:52:26"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\temployeeId\tcheckIn\tcheckOut\tbreakMinutes\tworkMinutes\tovertimeMinutes\tnote\tcreatedBy\tupdatedBy\tcreatedAt\tupdatedAt\n121577\t60011\t2024-10-28 17:48:09\t2024-10-29 02:32:16\t60\t464\t0\tNULL\tNULL\tNULL\t2026-02-26 09:07:05\t2026-02-28 06:52:26\n",
+  "stderr": "",
+  "execution_time_ms": 1511
+}
