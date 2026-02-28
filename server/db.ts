@@ -162,14 +162,16 @@ export async function getAttendanceRecords(employeeId?: number, yearMonth?: stri
   const conditions = [];
   if (employeeId) conditions.push(eq(attendanceRecords.employeeId, employeeId));
   if (yearMonth) {
-    // 締日ベースの集計期間: 前月(closingDay+1)日 〜 当月closingDay日
+    // 締日ベースの集計期間: 前月(closingDay+1)日 〜 当月closingDay日 (JST基準)
     const settings = await getPayrollSettings();
     const closingDay = settings?.closingDay ?? 25;
     const [year, month] = yearMonth.split("-").map(Number);
     const prevMonth = month === 1 ? 12 : month - 1;
     const prevYear = month === 1 ? year - 1 : year;
-    const start = new Date(prevYear, prevMonth - 1, closingDay + 1, 0, 0, 0);
-    const end = new Date(year, month - 1, closingDay, 23, 59, 59);
+    // JST 00:00 = UTC 前日 15:00 (UTC-9h)
+    const JST_OFFSET = 9 * 60 * 60 * 1000;
+    const start = new Date(Date.UTC(prevYear, prevMonth - 1, closingDay + 1, 0, 0, 0) - JST_OFFSET);
+    const end = new Date(Date.UTC(year, month - 1, closingDay, 23, 59, 59) - JST_OFFSET);
     conditions.push(gte(attendanceRecords.checkIn, start));
     conditions.push(lte(attendanceRecords.checkIn, end));
   }
@@ -437,11 +439,13 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
   const overtimeThreshold = settings?.overtimeThresholdMinutes ?? 480;
   const closingDay = settings?.closingDay ?? 25;
 
-  // 締日に基づく集計期間を計算
+  // 締日に基づく集計期間を計算 (JST基準)
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevYear = month === 1 ? year - 1 : year;
-  const start = new Date(prevYear, prevMonth - 1, closingDay + 1, 0, 0, 0);
-  const end = new Date(year, month - 1, closingDay, 23, 59, 59);
+  // JST 00:00 = UTC 前日 15:00 (UTC-9h)
+  const JST_OFFSET = 9 * 60 * 60 * 1000;
+  const start = new Date(Date.UTC(prevYear, prevMonth - 1, closingDay + 1, 0, 0, 0) - JST_OFFSET);
+  const end = new Date(Date.UTC(year, month - 1, closingDay, 23, 59, 59) - JST_OFFSET);
 
   // 集計期間の中間日の時給履歴を参照（期間中点で有効な時給を使用）
   const midPoint = new Date((start.getTime() + end.getTime()) / 2);
