@@ -2,7 +2,7 @@
   "version": "5",
   "dialect": "mysql",
   "id": "07760355-4444-4561-a6c4-5893f38c9ee8",
-  "prevId": "1a457b16-6b0c-4aa6-912b-f07fcdcb9b49",
+  "prevId": "74f85a4c-5a3d-45ce-87ee-d961f1f3ea6f",
   "tables": {
     "attendance_records": {
       "name": "attendance_records",
@@ -542,6 +542,27 @@
           "notNull": false,
           "autoincrement": false,
           "default": "'0'"
+        },
+        "birthDate": {
+          "name": "birthDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hireDate": {
+          "name": "hireDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "terminationDate": {
+          "name": "terminationDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "isActive": {
           "name": "isActive",

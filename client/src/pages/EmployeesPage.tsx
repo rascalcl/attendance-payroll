@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, QrCode, ChevronRight, Users, Shield, Link2, Unlink } from "lucide-react";
+import { Plus, Pencil, Trash2, QrCode, ChevronRight, Users, Shield, Link2, Unlink, UserX } from "lucide-react";
 import QRCode from "qrcode";
 
 interface EmployeeForm {
@@ -17,6 +17,8 @@ interface EmployeeForm {
   email: string;
   phone: string;
   birthDate: string;
+  hireDate: string;
+  terminationDate: string;
   department: string;
   position: string;
   wageType: "hourly" | "monthly";
@@ -41,6 +43,8 @@ const defaultForm: EmployeeForm = {
   email: "",
   phone: "",
   birthDate: "",
+  hireDate: "",
+  terminationDate: "",
   department: "",
   position: "",
   wageType: "hourly",
@@ -105,6 +109,7 @@ export default function EmployeesPage() {
   const [linkUserId, setLinkUserId] = useState<string>("");
 
   const employees = trpc.employees.list.useQuery();
+  const terminatedEmployees = trpc.employees.listTerminated.useQuery(undefined, { enabled: isAdmin });
   const usersList = trpc.users.list.useQuery(undefined, { enabled: isAdmin });
   const utils = trpc.useUtils();
 
@@ -170,6 +175,8 @@ export default function EmployeesPage() {
       email: emp.email ?? "",
       phone: emp.phone ?? "",
       birthDate: emp.birthDate ? new Date(emp.birthDate).toISOString().split('T')[0] : "",
+      hireDate: emp.hireDate ? new Date(emp.hireDate).toISOString().split('T')[0] : "",
+      terminationDate: emp.terminationDate ? new Date(emp.terminationDate).toISOString().split('T')[0] : "",
       department: emp.department ?? "",
       position: emp.position ?? "",
       wageType: "hourly",
@@ -217,11 +224,15 @@ export default function EmployeesPage() {
           <TabsList className="w-full mb-4">
             <TabsTrigger value="employees" className="flex-1">
               <Users className="w-4 h-4 mr-1" />
-              社員一覧
+              在職者
+            </TabsTrigger>
+            <TabsTrigger value="terminated" className="flex-1">
+              <UserX className="w-4 h-4 mr-1" />
+              退職者
             </TabsTrigger>
             <TabsTrigger value="users" className="flex-1">
               <Shield className="w-4 h-4 mr-1" />
-              ユーザー管理
+              ユーザー
             </TabsTrigger>
           </TabsList>
 
@@ -246,7 +257,54 @@ export default function EmployeesPage() {
             />
           </TabsContent>
 
-          {/* ─── ユーザー管理タブ ─────────────────────────────────────────── */}
+          {/* ─── 退職者一覧タブ ─────────────────────────────────────────────────────── */}
+          <TabsContent value="terminated" className="space-y-3">
+            <p className="text-xs text-muted-foreground bg-muted rounded-lg p-3">
+              退職日が設定された社員の一覧です。打刻データ・給与明細は引き続き参照できます。在職者一覧からは非表示になっています。
+            </p>
+            {terminatedEmployees.isLoading ? (
+              <div className="text-center py-8 text-muted-foreground text-sm">読み込み中...</div>
+            ) : (terminatedEmployees.data ?? []).length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground text-sm">退職者はいません</div>
+            ) : (
+              (terminatedEmployees.data ?? []).map((emp: any) => (
+                <div key={emp.id} className="bg-card rounded-xl border border-border px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 bg-muted rounded-full flex items-center justify-center shrink-0">
+                      <span className="text-sm font-bold text-muted-foreground">{emp.name[0]}</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm text-foreground">{emp.name}</p>
+                      <p className="text-xs text-muted-foreground">{emp.employeeCode} {emp.department ? `・ ${emp.department}` : ""}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-medium">退職</span>
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground pl-12">
+                    {emp.hireDate && (
+                      <span>雇用開始: {new Date(emp.hireDate).toLocaleDateString('ja-JP')}</span>
+                    )}
+                    {emp.terminationDate && (
+                      <span>退職日: {new Date(emp.terminationDate).toLocaleDateString('ja-JP')}</span>
+                    )}
+                    {emp.position && <span>役職: {emp.position}</span>}
+                    {emp.email && <span className="truncate col-span-2">{emp.email}</span>}
+                  </div>
+                  {isAdmin && (
+                    <div className="mt-2 pl-12">
+                      <Button size="sm" variant="outline" className="text-xs h-7"
+                        onClick={() => handleEdit(emp)}>
+                        <Pencil className="w-3 h-3 mr-1" />情報編集
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </TabsContent>
+
+          {/* ─── ユーザー管理タブ ─────────────────────────────────────────────────────── */}
           <TabsContent value="users" className="space-y-3">
             <p className="text-xs text-muted-foreground bg-muted rounded-lg p-3">
               ログインユーザーのロール（権限）を管理します。変更は次回ログイン時に反映されます。
@@ -372,6 +430,17 @@ export default function EmployeesPage() {
               <Label className="text-xs">生年月日</Label>
               <Input type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
               <p className="text-xs text-muted-foreground">介護保険（40歳以上）の自動判定に使用します</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">雇用開始日</Label>
+                <Input type="date" value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">退職日</Label>
+                <Input type="date" value={form.terminationDate} onChange={(e) => setForm({ ...form, terminationDate: e.target.value })} />
+                <p className="text-xs text-muted-foreground">設定すると在職者一覧から非表示になります</p>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">

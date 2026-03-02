@@ -53,6 +53,8 @@ export const employees = mysqlTable("employees", {
   adjustmentAmount: decimal("adjustmentAmount", { precision: 10, scale: 2 }).default("0"),
   yearEndAdjustment: decimal("yearEndAdjustment", { precision: 10, scale: 2 }).default("0"),
   birthDate: date("birthDate"), // 生年月日（介護保険判定用）
+  hireDate: date("hireDate"), // 雇用開始日
+  terminationDate: date("terminationDate"), // 雇用終了日（退職日）
   isActive: boolean("isActive").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

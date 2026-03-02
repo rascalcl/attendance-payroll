@@ -195,3 +195,16 @@
 ## 機能追加（v1.27）：給与計算・UI改善
 - [x] 給与明細ページに再計算ボタン（🔄）を追加（管理者向け）
 - [x] 社会保険タブに都道府県を動的表示（給与設定から取得）
+
+## 機能追加（v1.28）：退職者管理
+- [x] DBスキーマ：employeesテーブルにhireDate（雇用開始日）・terminationDate（雇用終了日）を追加
+- [x] pnpm db:push でマイグレーション実行（直接SQLで追加）
+- [x] バックエンド：getEmployees等で terminationDate が null の在職者のみ返すよう修正
+- [x] バックエンド：退職者一覧API（terminationDate が設定されている社員）を追加
+- [x] バックエンド：社員更新APIにhireDate・terminationDateを追加
+- [x] フロントエンド：社員一覧（EmployeesPage）で在職者のみ表示（getAllEmployeesがフィルタリング済み）
+- [x] フロントエンド：給与設定（WageSettingsPage）の社員セレクタで在職者のみ表示（getAllEmployeesを使用）
+- [x] フロントエンド：出退勤記録（AttendancePage）の社員フィルタで在職者のみ表示（getAllEmployeesを使用）
+- [x] フロントエンド：給与明細（PayslipPage）の社員セレクタで在職者のみ表示（getAllEmployeesを使用）
+- [x] フロントエンド：社員編集フォームにhireDate・terminationDateフィールドを追加
+- [x] フロントエンド：退職者一覧タブを社員管理内に実装（在職者/退職者/ユーザーの3タブ構成）

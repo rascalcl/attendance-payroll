@@ -47,6 +47,7 @@ import {
   upsertEmploymentInsuranceSetting,
   getSocialInsuranceSetting,
   upsertSocialInsuranceSetting,
+  getTerminatedEmployees,
 } from "./db";
 import { schedulePayrollCron } from "./payrollCron";
 
@@ -102,6 +103,10 @@ export const appRouter = router({
       return getAllEmployees();
     }),
 
+    listTerminated: adminProcedure.query(async () => {
+      return getTerminatedEmployees();
+    }),
+
     get: protectedProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
       return getEmployeeById(input.id);
     }),
@@ -137,12 +142,14 @@ export const appRouter = router({
           yearEndAdjustment: z.number().optional(),
           userId: z.number().optional(),
           birthDate: z.string().nullable().optional(), // YYYY-MM-DD
+          hireDate: z.string().nullable().optional(), // YYYY-MM-DD
         })
       )
       .mutation(async ({ ctx, input }) => {
         const emp = await createEmployee({
           ...input,
           birthDate: input.birthDate ? new Date(input.birthDate) : null,
+          hireDate: input.hireDate ? new Date(input.hireDate) : null,
           hourlyWage: input.hourlyWage ? String(input.hourlyWage) : "1000",
           overtimeWage: input.overtimeWage ? String(input.overtimeWage) : "1250",
           transportationFee: input.transportationFee ? String(input.transportationFee) : "0",
@@ -210,6 +217,8 @@ export const appRouter = router({
           yearEndAdjustment: z.number().optional(),
           userId: z.number().optional().nullable(),
           birthDate: z.string().nullable().optional(), // YYYY-MM-DD
+          hireDate: z.string().nullable().optional(), // YYYY-MM-DD
+          terminationDate: z.string().nullable().optional(), // YYYY-MM-DD
         })
       )
       .mutation(async ({ input }) => {
@@ -233,6 +242,8 @@ export const appRouter = router({
         if (rest.yearEndAdjustment !== undefined) updateData.yearEndAdjustment = String(rest.yearEndAdjustment);
         if (rest.userId !== undefined) updateData.userId = rest.userId;
         if (rest.birthDate !== undefined) updateData.birthDate = rest.birthDate ? new Date(rest.birthDate) : null;
+        if (rest.hireDate !== undefined) updateData.hireDate = rest.hireDate ? new Date(rest.hireDate) : null;
+        if (rest.terminationDate !== undefined) updateData.terminationDate = rest.terminationDate ? new Date(rest.terminationDate) : null;
         await updateEmployee(id, updateData as any);
         return { success: true };
       }),

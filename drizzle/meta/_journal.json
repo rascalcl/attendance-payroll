@@ -57,6 +57,13 @@
       "when": 1772268867686,
       "tag": "0007_wooden_medusa",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1772462139819,
+      "tag": "0008_bouncy_thor",
+      "breakpoints": true
     }
   ]
 }

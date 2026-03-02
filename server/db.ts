@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { createPool } from "mysql2";
 import {
@@ -119,7 +119,19 @@ export async function updateUserRole(userId: number, role: "admin" | "accounting
 export async function getAllEmployees() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(employees).where(eq(employees.isActive, true)).orderBy(employees.name);
+  // terminationDate が null（退職日未設定）の社員のみ返す
+  return db.select().from(employees)
+    .where(and(eq(employees.isActive, true), isNull(employees.terminationDate)))
+    .orderBy(employees.name);
+}
+
+export async function getTerminatedEmployees() {
+  const db = await getDb();
+  if (!db) return [];
+  // terminationDate が設定されている退職者一覧
+  return db.select().from(employees)
+    .where(isNotNull(employees.terminationDate))
+    .orderBy(desc(employees.terminationDate));
 }
 
 export async function getEmployeeById(id: number) {
