@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE payroll_settings ADD COLUMN adminMemo TEXT;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute ALTER TABLE payroll_settings ADD COLUMN adminMemo TEXT;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1689
+}

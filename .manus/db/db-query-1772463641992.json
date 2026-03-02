@@ -1,0 +1,87 @@
+{
+  "query": "SELECT id, name, isActive, terminationDate, hireDate FROM employees ORDER BY terminationDate DESC, id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute SELECT id, name, isActive, terminationDate, hireDate FROM employees ORDER BY terminationDate DESC, id;",
+  "rows": [
+    {
+      "id": "90004",
+      "name": "古財 弘美",
+      "isActive": "1",
+      "terminationDate": "2025-12-26",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90002",
+      "name": "川島 加奈江",
+      "isActive": "1",
+      "terminationDate": "2025-08-22",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90008",
+      "name": "葉 淳如",
+      "isActive": "1",
+      "terminationDate": "2025-05-20",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90005",
+      "name": "津留 茉保",
+      "isActive": "1",
+      "terminationDate": "2024-11-15",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "1",
+      "name": "奥野勝彦",
+      "isActive": "0",
+      "terminationDate": "NULL",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90001",
+      "name": "奥野 勝彦",
+      "isActive": "1",
+      "terminationDate": "NULL",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90003",
+      "name": "木下 まゆみ",
+      "isActive": "1",
+      "terminationDate": "NULL",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90006",
+      "name": "福田 里香",
+      "isActive": "1",
+      "terminationDate": "NULL",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90007",
+      "name": "山下 裕子",
+      "isActive": "1",
+      "terminationDate": "NULL",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90009",
+      "name": "吉瀬美紀子",
+      "isActive": "1",
+      "terminationDate": "NULL",
+      "hireDate": "NULL"
+    },
+    {
+      "id": "90010",
+      "name": "藤原 恵理",
+      "isActive": "1",
+      "terminationDate": "NULL",
+      "hireDate": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tisActive\tterminationDate\thireDate\n90004\t古財 弘美\t1\t2025-12-26\tNULL\n90002\t川島 加奈江\t1\t2025-08-22\tNULL\n90008\t葉 淳如\t1\t2025-05-20\tNULL\n90005\t津留 茉保\t1\t2024-11-15\tNULL\n1\t奥野勝彦\t0\tNULL\tNULL\n90001\t奥野 勝彦\t1\tNULL\tNULL\n90003\t木下 まゆみ\t1\tNULL\tNULL\n90006\t福田 里香\t1\tNULL\tNULL\n90007\t山下 裕子\t1\tNULL\tNULL\n90009\t吉瀬美紀子\t1\tNULL\tNULL\n90010\t藤原 恵理\t1\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1500
+}

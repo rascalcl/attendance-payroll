@@ -465,6 +465,7 @@ export const appRouter = router({
           overtimeThresholdMinutes: z.number().optional(),
           autoCalcHour: z.number().min(0).max(23).optional(),
           prefecture: z.string().optional(),
+          adminMemo: z.string().optional(),
         })
       )
       .mutation(async ({ input }) => {

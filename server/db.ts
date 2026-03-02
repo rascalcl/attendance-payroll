@@ -312,7 +312,7 @@ export async function getPayrollSettings() {
   return created.length > 0 ? created[0] : null;
 }
 
-export async function updatePayrollSettings(data: { closingDay?: number; overtimeThresholdMinutes?: number; autoCalcHour?: number; prefecture?: string }) {
+export async function updatePayrollSettings(data: { closingDay?: number; overtimeThresholdMinutes?: number; autoCalcHour?: number; prefecture?: string; adminMemo?: string }) {
   const db = await getDb();
   if (!db) return;
   const existing = await db.select().from(payrollSettings).limit(1);

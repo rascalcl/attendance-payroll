@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Settings, Clock, Calendar, Lightbulb, CheckCircle2, Circle, Clock3 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Settings, Clock, Calendar, Lightbulb, CheckCircle2, Circle, Clock3, BookOpen, Save } from "lucide-react";
 
 // ─── 機能提案データ ───────────────────────────────────────────────────────────
 
@@ -21,18 +22,55 @@ interface Proposal {
 }
 
 const PROPOSALS: Proposal[] = [
+  // ─── 実装済み ───────────────────────────────────────────────
   {
-    id: "打刻忘れ通知",
-    category: "通知",
-    title: "打刻忘れ通知",
-    description: "出勤記録があるが一定時間（例：24時間）退勤打刻がない場合に管理者へ通知を送る機能。",
-    defaultStatus: "pending",
+    id: "給与設定UI",
+    category: "給与",
+    title: "給与設定UI（源泉徴収・雇用保険・社会保険）",
+    description: "時給・月給・各種控除（源泉徴収・雇用保険・健康保険・厚生年金・介護保険）の設定画面を従業員ごとに管理。都道府県別の協会けんぽ料率で自動計算。",
+    defaultStatus: "done",
   },
   {
     id: "CSV出力",
     category: "エクスポート",
     title: "月次レポートのCSV出力",
-    description: "月別の出退勤記録を従業員別にCSV形式でダウンロードできる機能。",
+    description: "月別の出退勤記録・給与明細を従業員別にCSV形式でダウンロードできる機能。",
+    defaultStatus: "done",
+  },
+  {
+    id: "退職者管理",
+    category: "社員管理",
+    title: "退職者管理（雇用開始日・退職日）",
+    description: "社員に雇用開始日・退職日を記録し、退職者を在職者一覧から非表示に。打刻データ・給与明細は保持したまま退職者一覧で確認可能。",
+    defaultStatus: "done",
+  },
+  {
+    id: "自動再計算",
+    category: "給与",
+    title: "給与の自動再計算（毎日指定時刻）",
+    description: "毎日設定した時刻に最新月の給与を自動再計算する機能。設定ページで実行時刻を変更可能。",
+    defaultStatus: "done",
+  },
+  {
+    id: "QRコード打刻",
+    category: "打刻",
+    title: "QRコードによる出退勤打刻",
+    description: "従業員ごとのQRコードをスキャンして出退勤を記録する機能。マイページでQRコードを表示可能。",
+    defaultStatus: "done",
+  },
+  {
+    id: "月別給与グラフ",
+    category: "分析",
+    title: "月別給与総額グラフ",
+    description: "月別の給与総額を棒グラフで可視化。過去12ヶ月のトレンドを確認できる。",
+    defaultStatus: "done",
+  },
+  // ─── 未実装・検討中 ─────────────────────────────────────────
+  {
+    id: "打刻忘れ通知",
+    category: "通知",
+    title: "打刻忘れ通知",
+    description: "出勤記録があるが一定時間（例：24時間）退勤打刻がない場合に管理者へ通知を送る機能。",
     defaultStatus: "pending",
   },
   {
@@ -43,17 +81,31 @@ const PROPOSALS: Proposal[] = [
     defaultStatus: "pending",
   },
   {
-    id: "給与設定UI",
-    category: "給与",
-    title: "給与設定UI（市県民税・源泉徴収・雇用保険）",
-    description: "時給・各種控除（市県民税・源泉徴収・雇用保険）の設定画面を従業員ごとに管理できる機能。",
-    defaultStatus: "pending",
-  },
-  {
     id: "打刻バイブ",
     category: "UX",
     title: "打刻時の音・バイブレーション",
     description: "スキャン成功時にビープ音や端末バイブレーションを追加し、読み取り完了をより明確にフィードバックする機能。",
+    defaultStatus: "pending",
+  },
+  {
+    id: "住民税設定",
+    category: "給与",
+    title: "住民税（市県民税）の個別設定",
+    description: "従業員ごとに住民税の月額を登録し、給与明細の控除に自動反映する機能。",
+    defaultStatus: "pending",
+  },
+  {
+    id: "給与明細PDF",
+    category: "エクスポート",
+    title: "給与明細のPDF出力・メール送信",
+    description: "給与明細をPDF形式で出力し、従業員のメールアドレスへ自動送信する機能。",
+    defaultStatus: "pending",
+  },
+  {
+    id: "シフト管理",
+    category: "勤務ルール",
+    title: "シフト管理・予定勤務時間の登録",
+    description: "月次シフトを登録し、予定と実績の差異を可視化する機能。",
     defaultStatus: "pending",
   },
   {
@@ -146,6 +198,8 @@ export default function SettingsPage() {
   const [overtimeHours, setOvertimeHours] = useState<number | null>(null);
   const [autoCalcHour, setAutoCalcHour] = useState<number | null>(null);
   const [prefecture, setPrefecture] = useState<string | null>(null);
+  const [adminMemo, setAdminMemo] = useState<string>("");
+  const [memoSaving, setMemoSaving] = useState(false);
 
   useEffect(() => {
     if (settings.data) {
@@ -154,6 +208,7 @@ export default function SettingsPage() {
       setOvertimeHours(Math.round(settings.data.overtimeThresholdMinutes / 60));
       setAutoCalcHour((settings.data as any).autoCalcHour ?? 19);
       setPrefecture((settings.data as any).prefecture ?? "熊本");
+      setAdminMemo((settings.data as any).adminMemo ?? "");
     }
   }, [settings.data]);
 
@@ -212,6 +267,9 @@ export default function SettingsPage() {
           </TabsTrigger>
           <TabsTrigger value="proposals" className="flex-1">
             <Lightbulb className="w-3.5 h-3.5 mr-1.5" />機能提案
+          </TabsTrigger>
+          <TabsTrigger value="memo" className="flex-1">
+            <BookOpen className="w-3.5 h-3.5 mr-1.5" />備忘録
           </TabsTrigger>
         </TabsList>
 
@@ -352,12 +410,45 @@ export default function SettingsPage() {
             {settings.isLoading ? "読み込み中..." : updateSettings.isPending ? "保存中..." : "設定を保存"}
           </Button>
         </TabsContent>
-
-        {/* ─── 機能提案タブ ─────────────────────────────────────────── */}
+        {/* ─── 機能提案タブ ─────────────────────────────────────────────── */}
         <TabsContent value="proposals" className="mt-4">
           <ProposalBoard />
         </TabsContent>
-      </Tabs>
-    </div>
+
+        {/* ─── 備忘録タブ ──────────────────────────────────────────────── */}
+        <TabsContent value="memo" className="mt-4 space-y-3">
+          <p className="text-xs text-muted-foreground bg-muted rounded-lg p-3">
+            実装したい機能やアイデアを自由にメモできます。管理者のみ閲覧・編集できます。内容はサーバーに保存されます。
+          </p>
+          <div className="bg-card rounded-xl border border-border p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-muted-foreground" />
+              <h2 className="text-sm font-semibold text-foreground">備忘録</h2>
+            </div>
+            <Textarea
+              value={adminMemo}
+              onChange={(e) => setAdminMemo(e.target.value)}
+              placeholder="実装したい機能、改善点、アイデアなどを自由に記載してください..."
+              className="min-h-[300px] text-sm font-mono resize-y"
+            />
+            <Button
+              className="w-full"
+              onClick={async () => {
+                setMemoSaving(true);
+                try {
+                  await updateSettings.mutateAsync({ adminMemo });
+                  toast.success("備忘録を保存しました");
+                } finally {
+                  setMemoSaving(false);
+                }
+              }}
+              disabled={memoSaving || updateSettings.isPending}
+            >
+              <Save className="w-4 h-4 mr-2" />
+              {memoSaving ? "保存中..." : "備忘録を保存"}
+            </Button>
+          </div>
+        </TabsContent>
+      </Tabs>  </div>
   );
 }

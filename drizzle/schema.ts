@@ -93,6 +93,7 @@ export const payrollSettings = mysqlTable("payroll_settings", {
   overtimeThresholdMinutes: int("overtimeThresholdMinutes").default(480).notNull(), // 残業判定（分）デフォルト8時間
   autoCalcHour: int("autoCalcHour").default(19).notNull(), // 自動再計算時刻（JST）デフォルト19時
   prefecture: varchar("prefecture", { length: 20 }).default("熊本").notNull(), // 都道府県（社会保険料率参照用）
+  adminMemo: text("adminMemo"), // 管理者備忘録
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
