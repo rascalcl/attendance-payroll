@@ -26,8 +26,18 @@ import {
   EmployeeResidentTaxSetting,
   employeeEmploymentInsuranceSettings,
   EmployeeEmploymentInsuranceSetting,
+  employeeSocialInsuranceSettings,
+  EmployeeSocialInsuranceSetting,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import {
+  calcHealthInsurance,
+  calcPensionInsurance,
+  calcEmploymentInsurance,
+  calcStandardMonthlyRemuneration,
+  isCareInsuranceApplicable,
+  isInsuranceEffective,
+} from "./insuranceCalc";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -290,7 +300,7 @@ export async function getPayrollSettings() {
   return created.length > 0 ? created[0] : null;
 }
 
-export async function updatePayrollSettings(data: { closingDay?: number; overtimeThresholdMinutes?: number; autoCalcHour?: number }) {
+export async function updatePayrollSettings(data: { closingDay?: number; overtimeThresholdMinutes?: number; autoCalcHour?: number; prefecture?: string }) {
   const db = await getDb();
   if (!db) return;
   const existing = await db.select().from(payrollSettings).limit(1);
@@ -525,16 +535,46 @@ export async function calculatePayrollFromAttendance(employeeId: number, yearMon
   const empInsuranceSetting = await getEmploymentInsuranceSetting(employeeId);
   let employmentInsurance = Number(emp.employmentInsurance ?? 0);
   if (empInsuranceSetting) {
-    if (!empInsuranceSetting.isApplicable) {
+    const empEffective = isInsuranceEffective(empInsuranceSetting.effectiveFrom ?? null, yearMonth);
+    if (!empInsuranceSetting.isApplicable || !empEffective) {
       employmentInsurance = 0;
     } else if (empInsuranceSetting.calculationType === "rate") {
-      employmentInsurance = Math.floor(grossWage * Number(empInsuranceSetting.rate));
+      employmentInsurance = calcEmploymentInsurance(grossWage, Number(empInsuranceSetting.rate));
     } else {
       employmentInsurance = Number(empInsuranceSetting.fixedAmount);
     }
   }
-  const healthInsurance = Number(emp.healthInsurance ?? 0);
-  const pensionInsurance = Number(emp.pensionInsurance ?? 0);
+
+  // 社会保険（健康保険・厚生年金）：専用設定テーブルがあれば自動計算
+  const socialInsuranceSetting = await getSocialInsuranceSetting(employeeId);
+  const prefecture = settings?.prefecture ?? "熊本";
+  let healthInsurance = Number(emp.healthInsurance ?? 0);
+  let pensionInsurance = Number(emp.pensionInsurance ?? 0);
+  if (socialInsuranceSetting) {
+    const standardMonthly = calcStandardMonthlyRemuneration(
+      grossWage,
+      socialInsuranceSetting.standardMonthlyRemunerationOverride ?? null
+    );
+    // 健康保険
+    if (
+      socialInsuranceSetting.isHealthInsuranceApplicable &&
+      isInsuranceEffective(socialInsuranceSetting.healthInsuranceEffectiveFrom ?? null, yearMonth)
+    ) {
+      const careApplicable = isCareInsuranceApplicable(emp.birthDate ?? null, yearMonth);
+      healthInsurance = calcHealthInsurance(standardMonthly, prefecture, careApplicable);
+    } else {
+      healthInsurance = 0;
+    }
+    // 厚生年金
+    if (
+      socialInsuranceSetting.isPensionApplicable &&
+      isInsuranceEffective(socialInsuranceSetting.pensionEffectiveFrom ?? null, yearMonth)
+    ) {
+      pensionInsurance = calcPensionInsurance(standardMonthly);
+    } else {
+      pensionInsurance = 0;
+    }
+  }
   // 源泉徴収税：従業員の税設定に応じて自動計算または固定値
   const taxSetting = await getEmployeeTaxSetting(employeeId);
   let withholdingTax = 0;
@@ -1034,6 +1074,51 @@ export async function upsertResidentTaxSetting(data: {
       yearMonth: data.yearMonth,
       monthlyAmount: String(data.monthlyAmount),
       note: data.note ?? null,
+    });
+  }
+}
+
+// ─── 社会保険設定（健康保険・厚生年金）────────────────────────────────────────
+/** 従業員の社会保険設定を取得 */
+export async function getSocialInsuranceSetting(employeeId: number): Promise<EmployeeSocialInsuranceSetting | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(employeeSocialInsuranceSettings)
+    .where(eq(employeeSocialInsuranceSettings.employeeId, employeeId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** 従業員の社会保険設定をupsert */
+export async function upsertSocialInsuranceSetting(data: {
+  employeeId: number;
+  isHealthInsuranceApplicable: boolean;
+  healthInsuranceEffectiveFrom?: string | null;
+  isPensionApplicable: boolean;
+  pensionEffectiveFrom?: string | null;
+  standardMonthlyRemunerationOverride?: number | null;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await getSocialInsuranceSetting(data.employeeId);
+  const setData = {
+    isHealthInsuranceApplicable: data.isHealthInsuranceApplicable,
+    healthInsuranceEffectiveFrom: data.healthInsuranceEffectiveFrom ? new Date(data.healthInsuranceEffectiveFrom) : null,
+    isPensionApplicable: data.isPensionApplicable,
+    pensionEffectiveFrom: data.pensionEffectiveFrom ? new Date(data.pensionEffectiveFrom) : null,
+    standardMonthlyRemunerationOverride: data.standardMonthlyRemunerationOverride ?? null,
+  };
+  if (existing) {
+    await db
+      .update(employeeSocialInsuranceSettings)
+      .set(setData)
+      .where(eq(employeeSocialInsuranceSettings.employeeId, data.employeeId));
+  } else {
+    await db.insert(employeeSocialInsuranceSettings).values({
+      employeeId: data.employeeId,
+      ...setData,
     });
   }
 }

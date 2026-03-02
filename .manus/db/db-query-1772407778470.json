@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE payroll_settings ADD COLUMN IF NOT EXISTS prefecture VARCHAR(10) DEFAULT '熊本県';\nALTER TABLE employees ADD COLUMN IF NOT EXISTS birth_date DATE NULL;\nALTER TABLE employee_employment_insurance_settings ADD COLUMN IF NOT EXISTS effective_from DATE NULL;\nUPDATE payroll_settings SET prefecture = '熊本県' WHERE prefecture IS NULL;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3gcTw6oDMMNHSRT.4a681c01dd88 --database 2DTzrKe7tk6F99vKrtmZZZ --execute \nALTER TABLE payroll_settings ADD COLUMN IF NOT EXISTS prefecture VARCHAR(10) DEFAULT '熊本県';\nALTER TABLE employees ADD COLUMN IF NOT EXISTS birth_date DATE NULL;\nALTER TABLE employee_employment_insurance_settings ADD COLUMN IF NOT EXISTS effective_from DATE NULL;\nUPDATE payroll_settings SET prefecture = '熊本県' WHERE prefecture IS NULL;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3280
+}

@@ -16,6 +16,7 @@ interface EmployeeForm {
   name: string;
   email: string;
   phone: string;
+  birthDate: string;
   department: string;
   position: string;
   wageType: "hourly" | "monthly";
@@ -39,6 +40,7 @@ const defaultForm: EmployeeForm = {
   name: "",
   email: "",
   phone: "",
+  birthDate: "",
   department: "",
   position: "",
   wageType: "hourly",
@@ -167,6 +169,7 @@ export default function EmployeesPage() {
       name: emp.name,
       email: emp.email ?? "",
       phone: emp.phone ?? "",
+      birthDate: emp.birthDate ? new Date(emp.birthDate).toISOString().split('T')[0] : "",
       department: emp.department ?? "",
       position: emp.position ?? "",
       wageType: "hourly",
@@ -364,6 +367,11 @@ export default function EmployeesPage() {
             <div className="space-y-1">
               <Label className="text-xs">メールアドレス</Label>
               <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="example@email.com" />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">生年月日</Label>
+              <Input type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
+              <p className="text-xs text-muted-foreground">介護保険（40歳以上）の自動判定に使用します</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">

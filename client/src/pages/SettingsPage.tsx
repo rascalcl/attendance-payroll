@@ -145,6 +145,7 @@ export default function SettingsPage() {
   const [closingDay, setClosingDay] = useState<number | null>(null);
   const [overtimeHours, setOvertimeHours] = useState<number | null>(null);
   const [autoCalcHour, setAutoCalcHour] = useState<number | null>(null);
+  const [prefecture, setPrefecture] = useState<string | null>(null);
 
   useEffect(() => {
     if (settings.data) {
@@ -152,6 +153,7 @@ export default function SettingsPage() {
       setClosingDay(settings.data.closingDay);
       setOvertimeHours(Math.round(settings.data.overtimeThresholdMinutes / 60));
       setAutoCalcHour((settings.data as any).autoCalcHour ?? 19);
+      setPrefecture((settings.data as any).prefecture ?? "熊本");
     }
   }, [settings.data]);
 
@@ -164,7 +166,7 @@ export default function SettingsPage() {
   });
 
   const handleSave = () => {
-    if (closingDay === null || overtimeHours === null || autoCalcHour === null) {
+    if (closingDay === null || overtimeHours === null || autoCalcHour === null || prefecture === null) {
       toast.error("設定を読み込んでから保存してください");
       return;
     }
@@ -184,6 +186,7 @@ export default function SettingsPage() {
       closingDay,
       overtimeThresholdMinutes: overtimeHours * 60,
       autoCalcHour,
+      prefecture,
     });
   };
 
@@ -236,6 +239,30 @@ export default function SettingsPage() {
               </div>
               <p className="text-xs text-muted-foreground">
                 例：25に設定すると、前月26日〜当月25日が1ヶ月の集計期間になります。
+              </p>
+            </div>
+          </div>
+
+          {/* 都道府県設定 */}
+          <div className="bg-card rounded-xl border border-border p-4 space-y-4">
+            <div className="flex items-center gap-2">
+              <Settings className="w-4 h-4 text-muted-foreground" />
+              <h2 className="text-sm font-semibold text-foreground">社会保険の都道府県設定</h2>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="prefecture">都道府県（協会けんぽの健康保険料率に使用）</Label>
+              <select
+                id="prefecture"
+                value={prefecture ?? "熊本"}
+                onChange={(e) => setPrefecture(e.target.value)}
+                className="w-full border border-input bg-background rounded-md px-3 py-2 text-sm"
+              >
+                {["北海道","青森","岩手","宮城","秋田","山形","福島","茨城","栃木","群馬","埼玉","千葉","東京","神奈川","新潟","富山","石川","福井","山梨","長野","岐阜","静岡","愛知","三重","滋賀","京都","大阪","兵庫","奈良","和歌山","鳥取","島根","岡山","広島","山口","徳島","香川","愛媛","高知","福岡","佐賀","長崎","熊本","大分","宮崎","鹿児島","沖縄"].map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                協会けんぽの健康保険料率は都道府県によって異なります。正しい都道府県を選択してください。
               </p>
             </div>
           </div>

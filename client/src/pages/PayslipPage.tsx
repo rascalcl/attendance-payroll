@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { Download, ChevronDown, ChevronUp } from "lucide-react";
+import { Download, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { getYearMonthOptionsWithClosingDay, getDefaultYearMonth } from "@/lib/utils";
 
 function formatYen(n: number | string | null | undefined) {
@@ -188,6 +188,21 @@ export default function PayslipPage() {
 
   const isLoading = isAdminOrAccounting ? adminPayslip.isLoading : myPayslip.isLoading;
 
+  const utils = trpc.useUtils();
+  const calculatePayroll = trpc.payroll.calculate.useMutation({
+    onSuccess: () => {
+      toast.success("給与を再計算しました");
+      utils.payroll.list.invalidate();
+      utils.payroll.getMyPayslip.invalidate();
+    },
+    onError: (e) => toast.error("再計算に失敗しました: " + e.message),
+  });
+
+  const handleRecalculate = () => {
+    if (!selectedEmployeeId) return;
+    calculatePayroll.mutate({ employeeId: selectedEmployeeId, yearMonth });
+  };
+
   const handleDownloadPdf = async () => {
     if (!displayRecord || !displayEmployee) return;
     setIsGeneratingPdf(true);
@@ -245,6 +260,17 @@ export default function PayslipPage() {
               ))}
             </SelectContent>
           </Select>
+        )}
+        {isAdmin && selectedEmployeeId && (
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={handleRecalculate}
+            disabled={calculatePayroll.isPending}
+            title="給与を再計算"
+          >
+            <RefreshCw className={`w-4 h-4 ${calculatePayroll.isPending ? 'animate-spin' : ''}`} />
+          </Button>
         )}
       </div>
 

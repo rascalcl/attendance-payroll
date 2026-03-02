@@ -52,6 +52,7 @@ export const employees = mysqlTable("employees", {
   pensionInsurance: decimal("pensionInsurance", { precision: 10, scale: 2 }).default("0"),
   adjustmentAmount: decimal("adjustmentAmount", { precision: 10, scale: 2 }).default("0"),
   yearEndAdjustment: decimal("yearEndAdjustment", { precision: 10, scale: 2 }).default("0"),
+  birthDate: date("birthDate"), // 生年月日（介護保険判定用）
   isActive: boolean("isActive").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -89,6 +90,7 @@ export const payrollSettings = mysqlTable("payroll_settings", {
   closingDay: int("closingDay").default(25).notNull(), // 締日（1-31）
   overtimeThresholdMinutes: int("overtimeThresholdMinutes").default(480).notNull(), // 残業判定（分）デフォルト8時間
   autoCalcHour: int("autoCalcHour").default(19).notNull(), // 自動再計算時刻（JST）デフォルト19時
+  prefecture: varchar("prefecture", { length: 20 }).default("熊本").notNull(), // 都道府県（社会保険料率参照用）
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -253,10 +255,28 @@ export type EmployeeResidentTaxSetting = typeof employeeResidentTaxSettings.$inf
 export const employeeEmploymentInsuranceSettings = mysqlTable("employee_employment_insurance_settings", {
   id: int("id").autoincrement().primaryKey(),
   employeeId: int("employeeId").notNull().references(() => employees.id).unique(),
-  isApplicable: boolean("isApplicable").default(true).notNull(), // 雇用保険の適用有無
+  isApplicable: boolean("isApplicable").default(false).notNull(), // 雇用保険の適用有無
+  effectiveFrom: date("effectiveFrom"), // 適用開始日（nullなら入社日から）
   calculationType: mysqlEnum("calculationType", ["rate", "fixed"]).default("rate").notNull(), // 料率計算 or 固定額
   rate: decimal("rate", { precision: 5, scale: 4 }).default("0.0060").notNull(), // 料率（デフォルト0.6%）
   fixedAmount: decimal("fixedAmount", { precision: 10, scale: 2 }).default("0").notNull(), // 固定額（円）
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 export type EmployeeEmploymentInsuranceSetting = typeof employeeEmploymentInsuranceSettings.$inferSelect;
+
+/**
+ * 従業員の社会保険設定（健康保険・厚生年金）
+ * 適用有無・開始日・標準報酬月額等級を管理する
+ */
+export const employeeSocialInsuranceSettings = mysqlTable("employee_social_insurance_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  employeeId: int("employeeId").notNull().references(() => employees.id).unique(),
+  isHealthInsuranceApplicable: boolean("isHealthInsuranceApplicable").default(false).notNull(), // 健康保険適用有無
+  healthInsuranceEffectiveFrom: date("healthInsuranceEffectiveFrom"), // 健康保険適用開始日
+  isPensionApplicable: boolean("isPensionApplicable").default(false).notNull(), // 厚生年金適用有無
+  pensionEffectiveFrom: date("pensionEffectiveFrom"), // 厚生年金適用開始日
+  // 標準報酬月額等級（自動計算されるが手動上書き可能）
+  standardMonthlyRemunerationOverride: int("standardMonthlyRemunerationOverride"), // nullなら自動計算
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type EmployeeSocialInsuranceSetting = typeof employeeSocialInsuranceSettings.$inferSelect;

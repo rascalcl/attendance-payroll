@@ -45,6 +45,8 @@ import {
   upsertResidentTaxSetting,
   getEmploymentInsuranceSetting,
   upsertEmploymentInsuranceSetting,
+  getSocialInsuranceSetting,
+  upsertSocialInsuranceSetting,
 } from "./db";
 import { schedulePayrollCron } from "./payrollCron";
 
@@ -134,11 +136,13 @@ export const appRouter = router({
           adjustmentAmount: z.number().optional(),
           yearEndAdjustment: z.number().optional(),
           userId: z.number().optional(),
+          birthDate: z.string().nullable().optional(), // YYYY-MM-DD
         })
       )
       .mutation(async ({ ctx, input }) => {
         const emp = await createEmployee({
           ...input,
+          birthDate: input.birthDate ? new Date(input.birthDate) : null,
           hourlyWage: input.hourlyWage ? String(input.hourlyWage) : "1000",
           overtimeWage: input.overtimeWage ? String(input.overtimeWage) : "1250",
           transportationFee: input.transportationFee ? String(input.transportationFee) : "0",
@@ -205,6 +209,7 @@ export const appRouter = router({
           adjustmentAmount: z.number().optional(),
           yearEndAdjustment: z.number().optional(),
           userId: z.number().optional().nullable(),
+          birthDate: z.string().nullable().optional(), // YYYY-MM-DD
         })
       )
       .mutation(async ({ input }) => {
@@ -227,6 +232,7 @@ export const appRouter = router({
         if (rest.adjustmentAmount !== undefined) updateData.adjustmentAmount = String(rest.adjustmentAmount);
         if (rest.yearEndAdjustment !== undefined) updateData.yearEndAdjustment = String(rest.yearEndAdjustment);
         if (rest.userId !== undefined) updateData.userId = rest.userId;
+        if (rest.birthDate !== undefined) updateData.birthDate = rest.birthDate ? new Date(rest.birthDate) : null;
         await updateEmployee(id, updateData as any);
         return { success: true };
       }),
@@ -447,6 +453,7 @@ export const appRouter = router({
           closingDay: z.number().min(1).max(31).optional(),
           overtimeThresholdMinutes: z.number().optional(),
           autoCalcHour: z.number().min(0).max(23).optional(),
+          prefecture: z.string().optional(),
         })
       )
       .mutation(async ({ input }) => {
@@ -696,6 +703,31 @@ export const appRouter = router({
       )
       .mutation(async ({ input }) => {
         await upsertEmploymentInsuranceSetting(input);
+        return { success: true };
+      }),
+  }),
+  // ─── 社会保険設定 ────────────────────────────────────────────────────────────────────
+  socialInsurance: router({
+    /** 社会保険設定取得 */
+    get: adminOrAccountingProcedure
+      .input(z.object({ employeeId: z.number() }))
+      .query(async ({ input }) => {
+        return await getSocialInsuranceSetting(input.employeeId);
+      }),
+    /** 社会保険設定保存 */
+    upsert: adminProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          isHealthInsuranceApplicable: z.boolean(),
+          healthInsuranceEffectiveFrom: z.string().nullable().optional(), // YYYY-MM
+          isPensionApplicable: z.boolean(),
+          pensionEffectiveFrom: z.string().nullable().optional(), // YYYY-MM
+          standardMonthlyRemunerationOverride: z.number().nullable().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await upsertSocialInsuranceSetting(input);
         return { success: true };
       }),
   }),

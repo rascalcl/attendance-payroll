@@ -879,6 +879,146 @@ function EmploymentInsuranceTab({ employeeId }: { employeeId: number }) {
   );
 }
 
+/// ─── 社会保険タブ ─────────────────────────────────────────────────────
+function SocialInsuranceTab({ employeeId }: { employeeId: number }) {
+  const utils = trpc.useUtils();
+  const { data: setting } = trpc.socialInsurance.get.useQuery({ employeeId });
+  const { data: payrollSettings } = trpc.payroll.settings.useQuery();
+  const [form, setForm] = useState({
+    isHealthInsuranceApplicable: false,
+    healthInsuranceEffectiveFrom: "",
+    isPensionApplicable: false,
+    pensionEffectiveFrom: "",
+    standardMonthlyRemunerationOverride: "",
+  });
+
+  useEffect(() => {
+    if (setting) {
+      setForm({
+        isHealthInsuranceApplicable: setting.isHealthInsuranceApplicable ?? false,
+        healthInsuranceEffectiveFrom: setting.healthInsuranceEffectiveFrom
+          ? new Date(setting.healthInsuranceEffectiveFrom).toISOString().split('T')[0]
+          : "",
+        isPensionApplicable: setting.isPensionApplicable ?? false,
+        pensionEffectiveFrom: setting.pensionEffectiveFrom
+          ? new Date(setting.pensionEffectiveFrom).toISOString().split('T')[0]
+          : "",
+        standardMonthlyRemunerationOverride: setting.standardMonthlyRemunerationOverride
+          ? String(setting.standardMonthlyRemunerationOverride)
+          : "",
+      });
+    }
+  }, [setting]);
+
+  const upsert = trpc.socialInsurance.upsert.useMutation({
+    onSuccess: () => {
+      toast.success("社会保険設定を保存しました");
+      utils.socialInsurance.get.invalidate({ employeeId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        健康保険・厚生年金の加入設定です。加入日以降の給与計算に自動適用されます。介護保険は生年月日から40歳以上の月に自動適用されます。
+      </p>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">健康保険</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <Label>健康保険を適用する</Label>
+              <p className="text-xs text-muted-foreground">協会けんぽ（{payrollSettings?.prefecture ?? "熊本"}県）の料率で自動計算</p>
+            </div>
+            <Switch
+              checked={form.isHealthInsuranceApplicable}
+              onCheckedChange={(v) => setForm({ ...form, isHealthInsuranceApplicable: v })}
+            />
+          </div>
+          {form.isHealthInsuranceApplicable && (
+            <div>
+              <Label>加入開始年月日</Label>
+              <Input
+                type="date"
+                value={form.healthInsuranceEffectiveFrom}
+                onChange={(e) => setForm({ ...form, healthInsuranceEffectiveFrom: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground mt-1">この日付が含まれる給与月から適用されます</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">厚生年金</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <Label>厚生年金を適用する</Label>
+              <p className="text-xs text-muted-foreground">標準報酬月額から自動計算（料率9.15%）</p>
+            </div>
+            <Switch
+              checked={form.isPensionApplicable}
+              onCheckedChange={(v) => setForm({ ...form, isPensionApplicable: v })}
+            />
+          </div>
+          {form.isPensionApplicable && (
+            <div>
+              <Label>加入開始年月日</Label>
+              <Input
+                type="date"
+                value={form.pensionEffectiveFrom}
+                onChange={(e) => setForm({ ...form, pensionEffectiveFrom: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground mt-1">この日付が含まれる給与月から適用されます</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">標準報酬月額（任意）</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <Label>標準報酬月額の手動上書き（円）</Label>
+            <Input
+              type="number"
+              value={form.standardMonthlyRemunerationOverride}
+              onChange={(e) => setForm({ ...form, standardMonthlyRemunerationOverride: e.target.value })}
+              placeholder="空欄の場合は総支給額から自動算出"
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              空欄の場合は総支給額から標準報酬月額を自動算出します。固定等級を使用する場合は手動入力してください。
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+      <Button
+        onClick={() =>
+          upsert.mutate({
+            employeeId,
+            isHealthInsuranceApplicable: form.isHealthInsuranceApplicable,
+            healthInsuranceEffectiveFrom: form.healthInsuranceEffectiveFrom || undefined,
+            isPensionApplicable: form.isPensionApplicable,
+            pensionEffectiveFrom: form.pensionEffectiveFrom || undefined,
+            standardMonthlyRemunerationOverride: form.standardMonthlyRemunerationOverride
+              ? Number(form.standardMonthlyRemunerationOverride)
+              : undefined,
+          })
+        }
+        disabled={upsert.isPending}
+      >
+        {upsert.isPending ? "保存中..." : "保存"}
+      </Button>
+    </div>
+  );
+}
+
 /// ─── 年末調整タブ ─────────────────────────────────────────────────────
 function YearEndAdjustmentTab() {
   const employees = trpc.employees.list.useQuery();
@@ -1023,6 +1163,7 @@ export default function WageSettingsPage() {
           <TabsTrigger value="tax" className="flex-1 min-w-[4rem]">源泉徴収</TabsTrigger>
           <TabsTrigger value="residenttax" className="flex-1 min-w-[4rem]">市県民税</TabsTrigger>
           <TabsTrigger value="empinsurance" className="flex-1 min-w-[4rem]">雇用保険</TabsTrigger>
+          <TabsTrigger value="socialinsurance" className="flex-1 min-w-[4rem]">社会保険</TabsTrigger>
           <TabsTrigger value="adjustments" className="flex-1 min-w-[4rem]">還付・追彴</TabsTrigger>
           <TabsTrigger value="yearend" className="flex-1 min-w-[4rem]">年末調整</TabsTrigger>
         </TabsList>
@@ -1045,6 +1186,10 @@ export default function WageSettingsPage() {
         <TabsContent value="empinsurance" className="mt-4">
           <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
           {selectedEmployeeId ? <EmploymentInsuranceTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
+        </TabsContent>
+        <TabsContent value="socialinsurance" className="mt-4">
+          <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
+          {selectedEmployeeId ? <SocialInsuranceTab employeeId={selectedEmployeeId} /> : <div className="text-center py-8 text-muted-foreground text-sm">従業員を選択してください</div>}
         </TabsContent>
         <TabsContent value="adjustments" className="mt-4">
           <EmployeeSelector selectedId={selectedEmployeeId} onSelect={setSelectedEmployeeId} />
