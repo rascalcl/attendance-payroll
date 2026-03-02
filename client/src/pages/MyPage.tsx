@@ -9,7 +9,7 @@ import {
   User, Clock, FileText, Download, ChevronDown, ChevronUp,
   QrCode, CheckCircle2, LogIn, LogOut, AlertCircle, BarChart3,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getYearMonthOptionsWithClosingDay } from "@/lib/utils";
 import QRCode from "qrcode";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
@@ -45,15 +45,7 @@ function formatDateTime(d: Date | null | undefined) {
 }
 
 function getYearMonthOptions() {
-  const options = [];
-  const now = new Date();
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const label = `${d.getFullYear()}年${d.getMonth() + 1}月`;
-    options.push({ value: ym, label });
-  }
-  return options;
+  return getYearMonthOptionsWithClosingDay(25, 36);
 }
 
 async function generatePayslipPdf(record: any, employee: any, yearMonth: string) {

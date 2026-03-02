@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { toast } from "sonner";
 import { Pencil, Trash2, ChevronRight } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getYearMonthOptionsWithClosingDay } from "@/lib/utils";
 
 // UTC の Date を JST（UTC+9）に変換して各フィールドを返す（toLocaleString 非依存）
 function toJSTFields(d: Date) {
@@ -52,16 +52,9 @@ function formatMinutes(m: number | null | undefined) {
   return `${h}:${String(min).padStart(2, "0")}`;
 }
 
-function getYearMonthOptions() {
-  const options = [];
-  const now = new Date();
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const label = `${d.getFullYear()}年${d.getMonth() + 1}月`;
-    options.push({ value: ym, label });
-  }
-  return options;
+// 共通関数を使用（36ヶ月分）——締日は呼び出し元から渡す
+function getYearMonthOptions(closingDay = 25) {
+  return getYearMonthOptionsWithClosingDay(closingDay, 36);
 }
 
 export default function AttendanceRecordsPage() {
@@ -78,6 +71,8 @@ export default function AttendanceRecordsPage() {
   const [expandedEmployee, setExpandedEmployee] = useState<number | null>(null);
 
   const employees = trpc.employees.list.useQuery();
+  const payrollSettings = trpc.payroll.settings.useQuery();
+  const closingDay = payrollSettings.data?.closingDay ?? 25;
   const records = trpc.attendance.list.useQuery({ employeeId: selectedEmployeeId, yearMonth });
   const counts = trpc.attendance.countByEmployee.useQuery();
   const utils = trpc.useUtils();
@@ -120,7 +115,7 @@ export default function AttendanceRecordsPage() {
     });
   };
 
-  const ymOptions = getYearMonthOptions();
+  const ymOptions = getYearMonthOptions(closingDay);
 
   // 従業員ごとにグループ化
   const grouped = (records.data ?? []).reduce<Record<number, { employee: any; records: any[] }>>((acc, r) => {

@@ -169,7 +169,7 @@ export default function PayslipPage() {
     { enabled: isAdmin && !!selectedEmployeeId && showAttendance }
   );
 
-  const ymOptions = getYearMonthOptionsWithClosingDay(closingDay, 18);
+  const ymOptions = getYearMonthOptionsWithClosingDay(closingDay, 36);
 
   let displayRecord: any = null;
   let displayEmployee: any = null;
