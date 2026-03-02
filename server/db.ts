@@ -1090,6 +1090,23 @@ export async function upsertResidentTaxSetting(data: {
   }
 }
 
+/** 従業員の市県民税設定を削除（年月単位） */
+export async function deleteResidentTaxSetting(
+  employeeId: number,
+  yearMonth: string
+) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .delete(employeeResidentTaxSettings)
+    .where(
+      and(
+        eq(employeeResidentTaxSettings.employeeId, employeeId),
+        eq(employeeResidentTaxSettings.yearMonth, yearMonth)
+      )
+    );
+}
+
 // ─── 社会保険設定（健康保険・厚生年金）────────────────────────────────────────
 /** 従業員の社会保険設定を取得 */
 export async function getSocialInsuranceSetting(employeeId: number): Promise<EmployeeSocialInsuranceSetting | null> {

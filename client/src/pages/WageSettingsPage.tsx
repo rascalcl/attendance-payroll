@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -647,13 +647,22 @@ function AdjustmentsTab({ employeeId }: { employeeId: number }) {
 // ─── 市県民税タブ ─────────────────────────────────────────────────────
 function ResidentTaxTab({ employeeId }: { employeeId: number }) {
   const utils = trpc.useUtils();
-  const { data: allSettings } = trpc.residentTax.getAll.useQuery({ employeeId });
-  const currentYearMonth = new Date().toISOString().slice(0, 7);
-  const [form, setForm] = useState({
-    yearMonth: currentYearMonth,
+  const { data: allSettings, isLoading } = trpc.residentTax.getAll.useQuery({ employeeId });
+  const now = new Date();
+  const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+  // 単月追加・更新フォーム
+  const [form, setForm] = useState({ yearMonth: currentYearMonth, monthlyAmount: "", note: "" });
+
+  // 一括入力フォーム（年度・月範囲・金額・備考）
+  const [bulkForm, setBulkForm] = useState({
+    startYearMonth: `${now.getFullYear()}-06`,
+    endYearMonth: `${now.getFullYear() + 1}-05`,
     monthlyAmount: "",
     note: "",
   });
+  const [showBulk, setShowBulk] = useState(false);
+
   const upsert = trpc.residentTax.upsert.useMutation({
     onSuccess: () => {
       toast.success("市県民税設定を保存しました");
@@ -663,94 +672,172 @@ function ResidentTaxTab({ employeeId }: { employeeId: number }) {
     onError: (e) => toast.error(e.message),
   });
 
+  const upsertBulk = trpc.residentTax.upsertBulk.useMutation({
+    onSuccess: (res) => {
+      toast.success(`${res.count}ヶ月分の市県民税設定を一括保存しました`);
+      utils.residentTax.getAll.invalidate({ employeeId });
+      setShowBulk(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const deleteMut = trpc.residentTax.delete.useMutation({
+    onSuccess: () => {
+      toast.success("削除しました");
+      utils.residentTax.getAll.invalidate({ employeeId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // 一括入力の年月範囲からentriesを生成
+  const handleBulkSave = () => {
+    const [sy, sm] = bulkForm.startYearMonth.split("-").map(Number);
+    const [ey, em] = bulkForm.endYearMonth.split("-").map(Number);
+    const entries: { yearMonth: string; monthlyAmount: number; note?: string }[] = [];
+    let y = sy, m = sm;
+    while (y < ey || (y === ey && m <= em)) {
+      entries.push({
+        yearMonth: `${y}-${String(m).padStart(2, "0")}`,
+        monthlyAmount: Number(bulkForm.monthlyAmount) || 0,
+        note: bulkForm.note || undefined,
+      });
+      m++;
+      if (m > 12) { m = 1; y++; }
+      if (entries.length > 60) break; // 安全上限
+    }
+    if (entries.length === 0) { toast.error("有効な期間を入力してください"); return; }
+    upsertBulk.mutate({ employeeId, entries });
+  };
+
+  // 年度別グループ化（日本の住民税年度は6月〜翌5月）
+  type ResidentTaxEntry = NonNullable<typeof allSettings>[number];
+  const grouped = useMemo(() => {
+    if (!allSettings) return {} as Record<string, ResidentTaxEntry[]>;
+    const map: Record<string, ResidentTaxEntry[]> = {};
+    for (const s of allSettings) {
+      const [y, m] = s.yearMonth.split("-").map(Number);
+      const fiscalYear = m >= 6 ? y : y - 1;
+      const key = `${fiscalYear}年度（${fiscalYear}/6〜${fiscalYear + 1}/5）`;
+      if (!map[key]) map[key] = [];
+      map[key].push(s);
+    }
+    return map;
+  }, [allSettings]);
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        市県民税（住民税）は年月ごとに金額を設定できます。給与計算時は対象年月の設定を自動参照します。
+        市県民税（住民税）は年月ごとに金額を設定できます。給与計算時は対象年月の設定を自動参照します。住民税の年度は通常6月〜翌5月です。
       </p>
+
+      {/* 単月追加・更新フォーム */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">市県民税設定を追加・更新</CardTitle>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base">市県民税設定を追加・更新</CardTitle>
+            <Button size="sm" variant="outline" onClick={() => setShowBulk(!showBulk)}>
+              {showBulk ? "単月入力に戻す" : "一括入力（年度分）"}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <Label>対象年月</Label>
-              <Input
-                type="month"
-                value={form.yearMonth}
-                onChange={(e) => setForm({ ...form, yearMonth: e.target.value })}
-              />
-            </div>
-            <div>
-              <Label>月額住民税（円）</Label>
-              <Input
-                type="number"
-                value={form.monthlyAmount}
-                onChange={(e) => setForm({ ...form, monthlyAmount: e.target.value })}
-                placeholder="例: 5600"
-              />
-            </div>
-            <div>
-              <Label>備考（任意）</Label>
-              <Input
-                value={form.note}
-                onChange={(e) => setForm({ ...form, note: e.target.value })}
-                placeholder="例: 令和7年度分"
-              />
-            </div>
-          </div>
-          <Button
-            onClick={() =>
-              upsert.mutate({
-                employeeId,
-                yearMonth: form.yearMonth,
-                monthlyAmount: Number(form.monthlyAmount) || 0,
-                note: form.note || undefined,
-              })
-            }
-            disabled={upsert.isPending}
-          >
-            {upsert.isPending ? "保存中..." : "追加・更新"}
-          </Button>
+          {!showBulk ? (
+            <>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <Label>対象年月</Label>
+                  <Input type="month" value={form.yearMonth} onChange={(e) => setForm({ ...form, yearMonth: e.target.value })} />
+                </div>
+                <div>
+                  <Label>月額住民税（円）</Label>
+                  <Input type="number" value={form.monthlyAmount} onChange={(e) => setForm({ ...form, monthlyAmount: e.target.value })} placeholder="例: 5600" />
+                </div>
+                <div>
+                  <Label>備考（任意）</Label>
+                  <Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="例: 令和7年度分" />
+                </div>
+              </div>
+              <Button onClick={() => upsert.mutate({ employeeId, yearMonth: form.yearMonth, monthlyAmount: Number(form.monthlyAmount) || 0, note: form.note || undefined })} disabled={upsert.isPending}>
+                {upsert.isPending ? "保存中..." : "追加・更新"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="text-xs text-muted-foreground bg-muted rounded p-2">指定した期間の全月に同じ金額を一括設定します。既存データは上書きされます。</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>開始年月</Label>
+                  <Input type="month" value={bulkForm.startYearMonth} onChange={(e) => setBulkForm({ ...bulkForm, startYearMonth: e.target.value })} />
+                </div>
+                <div>
+                  <Label>終了年月</Label>
+                  <Input type="month" value={bulkForm.endYearMonth} onChange={(e) => setBulkForm({ ...bulkForm, endYearMonth: e.target.value })} />
+                </div>
+                <div>
+                  <Label>月額住民税（円）</Label>
+                  <Input type="number" value={bulkForm.monthlyAmount} onChange={(e) => setBulkForm({ ...bulkForm, monthlyAmount: e.target.value })} placeholder="例: 5600" />
+                </div>
+                <div>
+                  <Label>備考（任意）</Label>
+                  <Input value={bulkForm.note} onChange={(e) => setBulkForm({ ...bulkForm, note: e.target.value })} placeholder="例: 令和7年度分" />
+                </div>
+              </div>
+              <Button onClick={handleBulkSave} disabled={upsertBulk.isPending}>
+                {upsertBulk.isPending ? "保存中..." : "一括保存"}
+              </Button>
+            </>
+          )}
         </CardContent>
       </Card>
-      {allSettings && allSettings.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">設定履歴</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2">対象年月</th>
-                  <th className="text-right py-2">月額</th>
-                  <th className="text-left py-2 pl-4">備考</th>
-                  <th className="py-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {allSettings.map((s) => (
-                  <tr key={s.id} className="border-b last:border-0">
-                    <td className="py-2">{s.yearMonth}</td>
-                    <td className="text-right py-2">¥{Number(s.monthlyAmount).toLocaleString()}</td>
-                    <td className="py-2 pl-4 text-muted-foreground">{s.note ?? "-"}</td>
-                    <td className="py-2 text-right">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setForm({ yearMonth: s.yearMonth, monthlyAmount: String(s.monthlyAmount), note: s.note ?? "" })}
-                      >
-                        編集
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
+
+      {/* 設定履歴（年度別グループ） */}
+      {isLoading ? (
+        <div className="text-center py-4 text-sm text-muted-foreground">読み込み中...</div>
+      ) : allSettings && allSettings.length > 0 ? (
+        <div className="space-y-3">
+          {Object.entries(grouped).map(([fiscalLabel, settings]) => (
+            <Card key={fiscalLabel}>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">{fiscalLabel}</CardTitle>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-1.5">対象年月</th>
+                      <th className="text-right py-1.5">月額</th>
+                      <th className="text-left py-1.5 pl-4">備考</th>
+                      <th className="py-1.5"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {settings.map((s) => (
+                      <tr key={s.id} className="border-b last:border-0 hover:bg-muted/30">
+                        <td className="py-1.5">{s.yearMonth}</td>
+                        <td className="text-right py-1.5 font-mono">¥{Number(s.monthlyAmount).toLocaleString()}</td>
+                        <td className="py-1.5 pl-4 text-muted-foreground text-xs">{s.note ?? "-"}</td>
+                        <td className="py-1.5 text-right">
+                          <div className="flex gap-1 justify-end">
+                            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setForm({ yearMonth: s.yearMonth, monthlyAmount: String(s.monthlyAmount), note: s.note ?? "" })}>
+                              編集
+                            </Button>
+                            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={() => { if (confirm(`${s.yearMonth}の住民税設定を削除しますか？`)) deleteMut.mutate({ employeeId, yearMonth: s.yearMonth }); }}>
+                              削除
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-6 text-sm text-muted-foreground bg-muted/30 rounded-lg">
+          まだ設定がありません。上のフォームから追加してください。
+        </div>
       )}
     </div>
   );

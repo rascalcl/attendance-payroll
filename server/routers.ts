@@ -43,6 +43,7 @@ import {
   getResidentTaxSetting,
   getAllResidentTaxSettings,
   upsertResidentTaxSetting,
+  deleteResidentTaxSetting,
   getEmploymentInsuranceSetting,
   upsertEmploymentInsuranceSetting,
   getSocialInsuranceSetting,
@@ -692,6 +693,31 @@ export const appRouter = router({
       )
       .mutation(async ({ input }) => {
         await upsertResidentTaxSetting(input);
+        return { success: true };
+      }),
+    /** 市県民税設定を一括 upsert（複数年月分） */
+    upsertBulk: adminProcedure
+      .input(
+        z.object({
+          employeeId: z.number(),
+          entries: z.array(z.object({
+            yearMonth: z.string().regex(/^\d{4}-\d{2}$/),
+            monthlyAmount: z.number().min(0),
+            note: z.string().optional(),
+          })),
+        })
+      )
+      .mutation(async ({ input }) => {
+        for (const entry of input.entries) {
+          await upsertResidentTaxSetting({ employeeId: input.employeeId, ...entry });
+        }
+        return { success: true, count: input.entries.length };
+      }),
+    /** 市県民税設定を削除（年月単位） */
+    delete: adminProcedure
+      .input(z.object({ employeeId: z.number(), yearMonth: z.string() }))
+      .mutation(async ({ input }) => {
+        await deleteResidentTaxSetting(input.employeeId, input.yearMonth);
         return { success: true };
       }),
   }),
