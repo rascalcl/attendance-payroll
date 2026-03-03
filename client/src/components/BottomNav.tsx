@@ -37,7 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     path: "/summary",
-    label: "月別給与総額",
+    label: "月別給与額",
     icon: <BarChart3 className="w-5 h-5" />,
     roles: ["admin", "accounting"],
   },

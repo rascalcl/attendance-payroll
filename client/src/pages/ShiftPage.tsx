@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Calendar, Plus, Check, X, Edit2, Trash2, Clock, CalendarDays } from "lucide-react";
+import { Calendar, Plus, Check, X, Edit2, Trash2, Clock, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { getYearMonthOptionsWithClosingDay } from "@/lib/utils";
 
 // ─── 型 ────────────────────────────────────────────────────────────────────
@@ -435,6 +435,343 @@ function CreateShiftDialog({ open, onClose, onSuccess, employees }: CreateShiftD
   );
 }
 
+// ─── カレンダービュー ──────────────────────────────────────────────────────
+
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+interface CalendarViewProps {
+  yearMonth: string; // "YYYY-MM"
+  requests: Array<{
+    id: number;
+    targetDate: string | Date;
+    requestType: string;
+    status: string;
+    startTime?: string | null;
+    endTime?: string | null;
+    employeeName?: string | null;
+  }>;
+  shifts: Array<{
+    id: number;
+    shiftDate: string | Date;
+    startTime: string;
+    endTime: string;
+    breakMinutes: number;
+    employeeName?: string | null;
+    sourceRequestId?: number | null;
+  }>;
+  isAdmin: boolean;
+  onDayClick?: (date: string) => void;
+}
+
+function CalendarView({ yearMonth, requests, shifts, isAdmin, onDayClick }: CalendarViewProps) {
+  const [year, month] = yearMonth.split("-").map(Number);
+
+  // 月の日付配列を生成
+  const days = useMemo(() => {
+    const firstDay = new Date(year, month - 1, 1);
+    const lastDay = new Date(year, month, 0);
+    const startDow = firstDay.getDay(); // 0=日
+    const totalDays = lastDay.getDate();
+    const cells: (number | null)[] = [];
+    for (let i = 0; i < startDow; i++) cells.push(null);
+    for (let d = 1; d <= totalDays; d++) cells.push(d);
+    // 6行に展開するためのパディング
+    while (cells.length % 7 !== 0) cells.push(null);
+    return cells;
+  }, [year, month]);
+
+  // 日付別にデータをインデックス
+  const requestMap = useMemo(() => {
+    const m = new Map<string, typeof requests>();
+    for (const r of requests) {
+      const key = toDateString(r.targetDate);
+      if (!m.has(key)) m.set(key, []);
+      m.get(key)!.push(r);
+    }
+    return m;
+  }, [requests]);
+
+  const shiftMap = useMemo(() => {
+    const m = new Map<string, typeof shifts>();
+    for (const s of shifts) {
+      const key = toDateString(s.shiftDate);
+      if (!m.has(key)) m.set(key, []);
+      m.get(key)!.push(s);
+    }
+    return m;
+  }, [shifts]);
+
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+  return (
+    <div className="space-y-2">
+      {/* 曜日ヘッダー */}
+      <div className="grid grid-cols-7 text-center">
+        {WEEKDAYS.map((d, i) => (
+          <div
+            key={d}
+            className={`text-xs font-semibold py-1 ${
+              i === 0 ? "text-red-500" : i === 6 ? "text-blue-500" : "text-muted-foreground"
+            }`}
+          >
+            {d}
+          </div>
+        ))}
+      </div>
+
+      {/* 日付グリッド */}
+      <div className="grid grid-cols-7 gap-0.5">
+        {days.map((day, idx) => {
+          if (!day) return <div key={idx} className="aspect-square" />;
+          const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const dayReqs = requestMap.get(dateStr) ?? [];
+          const dayShifts = shiftMap.get(dateStr) ?? [];
+          const isToday = dateStr === todayStr;
+          const dow = new Date(dateStr + "T00:00:00").getDay();
+          const isSun = dow === 0;
+          const isSat = dow === 6;
+          const hasPending = dayReqs.some((r) => r.status === "pending");
+          const hasShift = dayShifts.length > 0;
+          const hasAvailable = dayReqs.some((r) => r.requestType === "available");
+          const hasUnavailable = dayReqs.some((r) => r.requestType === "unavailable");
+
+          return (
+            <button
+              key={dateStr}
+              onClick={() => onDayClick?.(dateStr)}
+              className={`
+                relative flex flex-col items-center rounded-lg p-1 min-h-[52px] text-left w-full
+                transition-colors hover:bg-muted/60
+                ${isToday ? "ring-2 ring-primary bg-primary/5" : ""}
+              `}
+            >
+              {/* 日付番号 */}
+              <span className={`text-xs font-semibold leading-tight ${
+                isToday ? "text-primary" : isSun ? "text-red-500" : isSat ? "text-blue-500" : "text-foreground"
+              }`}>
+                {day}
+              </span>
+
+              {/* 確定シフトバッジ */}
+              {hasShift && (
+                <div className="w-full mt-0.5 space-y-0.5">
+                  {dayShifts.slice(0, isAdmin ? 3 : 1).map((s) => (
+                    <div
+                      key={s.id}
+                      className="text-[9px] leading-tight bg-green-100 text-green-800 rounded px-0.5 truncate"
+                    >
+                      {isAdmin && s.employeeName
+                        ? s.employeeName.split(" ")[0]
+                        : `${s.startTime}〜`}
+                    </div>
+                  ))}
+                  {isAdmin && dayShifts.length > 3 && (
+                    <div className="text-[9px] text-muted-foreground">+{dayShifts.length - 3}</div>
+                  )}
+                </div>
+              )}
+
+              {/* 申請インジケーター */}
+              {!hasShift && (hasAvailable || hasUnavailable) && (
+                <div className="flex gap-0.5 mt-0.5">
+                  {hasAvailable && (
+                    <div className="w-1.5 h-1.5 rounded-full bg-blue-400" title="出勤希望" />
+                  )}
+                  {hasUnavailable && (
+                    <div className="w-1.5 h-1.5 rounded-full bg-orange-400" title="休み希望" />
+                  )}
+                </div>
+              )}
+
+              {/* 未処理申請インジケーター */}
+              {hasPending && (
+                <div className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-yellow-500" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 凡例 */}
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground pt-1">
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-2.5 h-2.5 rounded bg-green-100 border border-green-300" />
+          確定シフト
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-blue-400" />
+          出勤希望
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-orange-400" />
+          休み希望
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-yellow-500" />
+          未処理申請
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// ─── 日別詳細ダイアログ ──────────────────────────────────────────────────────
+
+interface DayDetailDialogProps {
+  open: boolean;
+  date: string | null;
+  onClose: () => void;
+  requests: Array<{
+    id: number;
+    targetDate: string | Date;
+    requestType: string;
+    status: string;
+    startTime?: string | null;
+    endTime?: string | null;
+    employeeName?: string | null;
+    note?: string | null;
+    adminNote?: string | null;
+  }>;
+  shifts: Array<{
+    id: number;
+    shiftDate: string | Date;
+    startTime: string;
+    endTime: string;
+    breakMinutes: number;
+    employeeName?: string | null;
+    sourceRequestId?: number | null;
+    note?: string | null;
+  }>;
+  isAdmin: boolean;
+  onReview?: (req: { id: number; requestType: RequestType; targetDate: string | Date; startTime?: string | null; endTime?: string | null; employeeName?: string | null; note?: string | null }) => void;
+  onDeleteRequest?: (id: number) => void;
+  onDeleteShift?: (id: number) => void;
+  onCreateShift?: () => void;
+}
+
+function DayDetailDialog({
+  open, date, onClose, requests, shifts, isAdmin, onReview, onDeleteRequest, onDeleteShift, onCreateShift
+}: DayDetailDialogProps) {
+  if (!date) return null;
+  const dow = new Date(date + "T00:00:00").getDay();
+  const dayLabel = `${date.replace(/-/g, "/")}\uff08${WEEKDAYS[dow]}\uff09`;
+
+  const dayReqs = requests.filter((r) => toDateString(r.targetDate) === date);
+  const dayShifts = shifts.filter((s) => toDateString(s.shiftDate) === date);
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-base">{dayLabel}</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* 確定シフト */}
+          <div>
+            <div className="text-xs font-semibold text-muted-foreground mb-2">確定シフト</div>
+            {dayShifts.length === 0 ? (
+              <p className="text-xs text-muted-foreground">確定シフトなし</p>
+            ) : (
+              <div className="space-y-2">
+                {dayShifts.map((s) => (
+                  <div key={s.id} className="flex items-center justify-between bg-green-50 rounded-lg p-2">
+                    <div>
+                      {isAdmin && s.employeeName && (
+                        <div className="text-xs font-medium">{s.employeeName}</div>
+                      )}
+                      <div className="text-sm">{s.startTime} 〜 {s.endTime}</div>
+                      <div className="text-xs text-muted-foreground">休憩{s.breakMinutes}分</div>
+                      {s.note && <div className="text-xs text-muted-foreground">📝 {s.note}</div>}
+                    </div>
+                    {isAdmin && (
+                      <Button
+                        size="sm" variant="ghost"
+                        className="h-7 px-2 text-destructive hover:text-destructive"
+                        onClick={() => { if (confirm("このシフトを削除しますか？")) onDeleteShift?.(s.id); }}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {isAdmin && (
+              <Button size="sm" variant="outline" className="mt-2 w-full" onClick={onCreateShift}>
+                <Plus className="w-3 h-3 mr-1" />
+                シフトを追加
+              </Button>
+            )}
+          </div>
+
+          {/* 申請 */}
+          {dayReqs.length > 0 && (
+            <div>
+              <div className="text-xs font-semibold text-muted-foreground mb-2">シフト申請</div>
+              <div className="space-y-2">
+                {dayReqs.map((req) => (
+                  <div key={req.id} className="flex items-start justify-between bg-muted/40 rounded-lg p-2">
+                    <div className="flex-1 min-w-0">
+                      {isAdmin && req.employeeName && (
+                        <div className="text-xs font-medium">{req.employeeName}</div>
+                      )}
+                      <div className="flex gap-1 flex-wrap mt-0.5">
+                        <span className={`text-xs px-1.5 py-0.5 rounded-full ${
+                          req.requestType === "available" ? "bg-blue-100 text-blue-800" : "bg-orange-100 text-orange-800"
+                        }`}>
+                          {REQUEST_TYPE_LABEL[req.requestType as RequestType]}
+                        </span>
+                        <span className={`text-xs px-1.5 py-0.5 rounded-full ${STATUS_COLOR[req.status as RequestStatus]}`}>
+                          {STATUS_LABEL[req.status as RequestStatus]}
+                        </span>
+                      </div>
+                      {req.startTime && (
+                        <div className="text-xs text-muted-foreground mt-0.5">{req.startTime} 〜 {req.endTime}</div>
+                      )}
+                      {req.note && <div className="text-xs text-muted-foreground">📝 {req.note}</div>}
+                      {req.adminNote && <div className="text-xs text-blue-600">💬 {req.adminNote}</div>}
+                    </div>
+                    <div className="flex gap-1 shrink-0 ml-2">
+                      {isAdmin && req.status === "pending" && (
+                        <Button size="sm" variant="outline" className="h-7 px-2"
+                          onClick={() => onReview?.({
+                            id: req.id,
+                            requestType: req.requestType as RequestType,
+                            targetDate: req.targetDate,
+                            startTime: req.startTime,
+                            endTime: req.endTime,
+                            employeeName: req.employeeName,
+                            note: req.note,
+                          })}
+                        >
+                          <Edit2 className="w-3 h-3" />
+                        </Button>
+                      )}
+                      {(isAdmin || req.status === "pending") && (
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:text-destructive"
+                          onClick={() => { if (confirm("この申請を削除しますか？")) onDeleteRequest?.(req.id); }}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={onClose}>閉じる</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── メインページ ──────────────────────────────────────────────────────────
 
 export default function ShiftPage() {
@@ -449,6 +786,7 @@ export default function ShiftPage() {
 
   const [showRequestForm, setShowRequestForm] = useState(false);
   const [showCreateShift, setShowCreateShift] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{
     id: number;
     requestType: RequestType;
@@ -496,6 +834,14 @@ export default function ShiftPage() {
     utils.shift.listRequests.invalidate();
     utils.shift.listShifts.invalidate();
   };
+
+  const handleDayClick = useCallback((date: string) => {
+    setSelectedDay(date);
+  }, []);
+
+  const handleDayDetailClose = useCallback(() => {
+    setSelectedDay(null);
+  }, []);
 
   // 申請を日付でグループ化
   const requestsByDate = useMemo(() => {
@@ -555,8 +901,11 @@ export default function ShiftPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="requests">
+      <Tabs defaultValue="calendar">
         <TabsList className="w-full">
+          <TabsTrigger value="calendar" className="flex-1">
+            カレンダー
+          </TabsTrigger>
           <TabsTrigger value="requests" className="flex-1">
             申請一覧
             {pendingCount > 0 && (
@@ -569,6 +918,21 @@ export default function ShiftPage() {
             確定シフト
           </TabsTrigger>
         </TabsList>
+
+        {/* カレンダータブ */}
+        <TabsContent value="calendar" className="mt-3">
+          {requestsLoading || shiftsLoading ? (
+            <div className="text-center text-muted-foreground py-8">読み込み中...</div>
+          ) : (
+            <CalendarView
+              yearMonth={selectedYM}
+              requests={requests}
+              shifts={confirmedShifts}
+              isAdmin={isAdmin}
+              onDayClick={handleDayClick}
+            />
+          )}
+        </TabsContent>
 
         {/* 申請一覧タブ */}
         <TabsContent value="requests" className="space-y-3 mt-3">
@@ -770,6 +1134,31 @@ export default function ShiftPage() {
         onClose={() => setReviewTarget(null)}
         onSuccess={handleRefresh}
         request={reviewTarget}
+      />
+
+      <DayDetailDialog
+        open={!!selectedDay}
+        date={selectedDay}
+        onClose={handleDayDetailClose}
+        requests={requests}
+        shifts={confirmedShifts}
+        isAdmin={isAdmin}
+        onReview={(req) => {
+          setReviewTarget(req);
+          setSelectedDay(null);
+        }}
+        onDeleteRequest={(id) => {
+          deleteRequestMutation.mutate({ requestId: id });
+          setSelectedDay(null);
+        }}
+        onDeleteShift={(id) => {
+          deleteShiftMutation.mutate({ shiftId: id });
+          setSelectedDay(null);
+        }}
+        onCreateShift={() => {
+          setShowCreateShift(true);
+          setSelectedDay(null);
+        }}
       />
     </div>
   );
