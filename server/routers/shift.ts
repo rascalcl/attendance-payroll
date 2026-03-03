@@ -25,7 +25,10 @@ export const shiftRouter = router({
       const user = ctx.user;
       let employeeId: number | undefined;
 
-      if (user.role !== "admin") {
+      // プレビュー中：従業員ロールの場合は指定従業員のデータを返す
+      if (ctx.previewRole === "employee" && ctx.previewEmployeeId != null) {
+        employeeId = ctx.previewEmployeeId;
+      } else if (ctx.effectiveRole !== "admin") {
         const emp = await getEmployeeByUserId(user.id);
         if (!emp) return [];
         employeeId = emp.id;
@@ -167,7 +170,10 @@ export const shiftRouter = router({
     .query(async ({ ctx, input }) => {
       let empId = input.employeeId;
 
-      if (ctx.user.role !== "admin" && !empId) {
+      // プレビュー中：従業員ロールの場合は指定従業員のデータを返す
+      if (ctx.previewRole === "employee" && ctx.previewEmployeeId != null) {
+        empId = ctx.previewEmployeeId;
+      } else if (ctx.effectiveRole !== "admin" && !empId) {
         const emp = await getEmployeeByUserId(ctx.user.id);
         if (!emp) return [];
         empId = emp.id;

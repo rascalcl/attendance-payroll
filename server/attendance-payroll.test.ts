@@ -21,6 +21,9 @@ function createCtx(overrides?: Partial<AuthenticatedUser>): TrpcContext {
   };
   return {
     user,
+    previewRole: null,
+    previewEmployeeId: null,
+    effectiveRole: user.role,
     req: { protocol: "https", headers: {} } as TrpcContext["req"],
     res: {
       clearCookie: (name: string, options: Record<string, unknown>) => {
@@ -58,6 +61,9 @@ describe("auth.logout", () => {
     const clearedCookies: { name: string; options: Record<string, unknown> }[] = [];
     const ctx: TrpcContext = {
       user: null,
+      previewRole: null,
+      previewEmployeeId: null,
+      effectiveRole: null,
       req: { protocol: "https", headers: {} } as TrpcContext["req"],
       res: {
         clearCookie: (name: string, options: Record<string, unknown>) => {
@@ -68,9 +74,12 @@ describe("auth.logout", () => {
     const caller = appRouter.createCaller(ctx);
     const result = await caller.auth.logout();
     expect(result).toEqual({ success: true });
-    expect(clearedCookies).toHaveLength(1);
+    // ログアウト時はセッションCookie + プレビューロールCookie + プレビュー従業員Cookieの3件をクリア
+    expect(clearedCookies).toHaveLength(3);
     expect(clearedCookies[0]?.name).toBe(COOKIE_NAME);
     expect(clearedCookies[0]?.options).toMatchObject({ maxAge: -1 });
+    expect(clearedCookies[1]?.name).toBe("preview_role");
+    expect(clearedCookies[2]?.name).toBe("preview_employee_id");
   });
 });
 

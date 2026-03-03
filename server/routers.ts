@@ -3,6 +3,7 @@ import { shiftRouter } from "./routers/shift";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
+import { PREVIEW_ROLE_COOKIE, PREVIEW_EMPLOYEE_COOKIE, type PreviewRole } from "./_core/context";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import {
@@ -73,12 +74,55 @@ export const appRouter = router({
   system: systemRouter,
 
   auth: router({
-    me: publicProcedure.query((opts) => opts.ctx.user),
+    me: publicProcedure.query((opts) => {
+      const { user, previewRole, previewEmployeeId } = opts.ctx;
+      if (!user) return null;
+      return {
+        ...user,
+        // previewRole中は実際のロールを上書きして返す
+        role: previewRole ?? user.role,
+        // プレビュー情報を付加
+        previewRole: previewRole ?? null,
+        previewEmployeeId: previewEmployeeId ?? null,
+        isPreviewMode: previewRole !== null,
+        actualRole: user.role,
+      };
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      // ログアウト時にプレビュークッキーもクリア
+      ctx.res.clearCookie(PREVIEW_ROLE_COOKIE, { ...cookieOptions, maxAge: -1 });
+      ctx.res.clearCookie(PREVIEW_EMPLOYEE_COOKIE, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
+
+    // プレビューロールの設定（管理者のみ）
+    setPreviewRole: adminProcedure
+      .input(z.object({
+        role: z.enum(["employee", "accounting", "display"]).nullable(),
+        employeeId: z.number().nullable().optional(),
+      }))
+      .mutation(({ ctx, input }) => {
+        const cookieOptions = {
+          ...getSessionCookieOptions(ctx.req),
+          httpOnly: false, // フロントエンドから読み取り可能にする
+          maxAge: 60 * 60 * 24, // 24時間
+        };
+        if (input.role === null) {
+          // プレビュー解除
+          ctx.res.clearCookie(PREVIEW_ROLE_COOKIE, cookieOptions);
+          ctx.res.clearCookie(PREVIEW_EMPLOYEE_COOKIE, cookieOptions);
+        } else {
+          ctx.res.cookie(PREVIEW_ROLE_COOKIE, input.role, cookieOptions);
+          if (input.employeeId != null) {
+            ctx.res.cookie(PREVIEW_EMPLOYEE_COOKIE, String(input.employeeId), cookieOptions);
+          } else {
+            ctx.res.clearCookie(PREVIEW_EMPLOYEE_COOKIE, cookieOptions);
+          }
+        }
+        return { success: true };
+      }),
   }),
 
   // ─── Users ───────────────────────────────────────────────────────────
@@ -118,6 +162,10 @@ export const appRouter = router({
     }),
 
     getMyEmployee: protectedProcedure.query(async ({ ctx }) => {
+      // プレビュー中は指定従業員を返す
+      if (ctx.previewEmployeeId != null) {
+        return getEmployeeById(ctx.previewEmployeeId);
+      }
       return getEmployeeByUserId(ctx.user.id);
     }),
 
@@ -266,8 +314,12 @@ export const appRouter = router({
         })
       )
       .query(async ({ ctx, input }) => {
+        // プレビュー中：従業員ロールの場合は指定従業員のデータを返す
+        if (ctx.previewRole === "employee" && ctx.previewEmployeeId != null) {
+          return getAttendanceRecords(ctx.previewEmployeeId, input.yearMonth);
+        }
         // 従業員は自分のデータのみ
-        if (ctx.user.role === "employee" || ctx.user.role === "user") {
+        if (ctx.effectiveRole === "employee" || ctx.effectiveRole === "user") {
           const myEmployee = await getEmployeeByUserId(ctx.user.id);
           if (!myEmployee) return [];
           return getAttendanceRecords(myEmployee.id, input.yearMonth);
@@ -516,8 +568,12 @@ export const appRouter = router({
         })
       )
       .query(async ({ ctx, input }) => {
+        // プレビュー中：従業員ロールの場合は指定従業員のデータを返す
+        if (ctx.previewRole === "employee" && ctx.previewEmployeeId != null) {
+          return getPayrollRecords(ctx.previewEmployeeId, input.yearMonth);
+        }
         // 従業員は自分のデータのみ
-        if (ctx.user.role === "employee" || ctx.user.role === "user") {
+        if (ctx.effectiveRole === "employee" || ctx.effectiveRole === "user") {
           const myEmployee = await getEmployeeByUserId(ctx.user.id);
           if (!myEmployee) return [];
           return getPayrollRecords(myEmployee.id, input.yearMonth);
@@ -534,6 +590,13 @@ export const appRouter = router({
     getMyPayslip: protectedProcedure
       .input(z.object({ yearMonth: z.string() }))
       .query(async ({ ctx, input }) => {
+        // プレビュー中は指定従業員のデータを返す
+        if (ctx.previewEmployeeId != null) {
+          const previewEmployee = await getEmployeeById(ctx.previewEmployeeId);
+          if (!previewEmployee) return null;
+          const records = await getPayrollRecords(previewEmployee.id, input.yearMonth);
+          return { record: records.length > 0 ? records[0] : null, employee: previewEmployee };
+        }
         const myEmployee = await getEmployeeByUserId(ctx.user.id);
         if (!myEmployee) return null;
         const records = await getPayrollRecords(myEmployee.id, input.yearMonth);

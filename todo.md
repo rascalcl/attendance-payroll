@@ -245,3 +245,12 @@
 - [x] BottomNav：「月別給与総額」→「月別給与額」にラベル変更（改行防止）
 - [x] 機能提案リスト：住民税・給与明細PDF・シフト管理を実装済みに更新（給与設定UIは既に実装済みだった）
 - [x] シフト管理ページ：カレンダービューを追加（日付タップで詳細ダイアログ表示、確定シフト・申請インジケーター、凡例付き）
+
+## 機能追加（v1.34）：ロール切り替えプレビュー
+- [x] バックエンド：previewRole をCookieに保存するAPI（setPreviewRole / clearPreviewRole）
+- [x] バックエンド：auth.me でpreviewRoleを考慮してroleを返す（effectiveRole・ previewRole・ isPreviewMode・ actualRole付加）
+- [x] バックエンド：attendance/payroll/shiftのpreviewEmployeeId対応
+- [x] フロントエンド：PageHeaderにロール切り替えドロップダウン追加（PreviewBanner）
+- [x] フロントエンド：プレビュー中は画面最上部に「プレビュー中：従業員ロール」バナー固定表示（PreviewBannerFixed）
+- [x] フロントエンド：従業員選択付きプレビュー（従業員の出退勤・給与明細・シフトを従業員視点で確認）
+- [x] テスト：logoutの3件Cookieクリアテストに更新（28テスト全通過）

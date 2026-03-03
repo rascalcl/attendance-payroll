@@ -17,9 +17,11 @@ import WageSettingsPage from "./pages/WageSettingsPage";
 import BottomNav from "./components/BottomNav";
 import PageHeader from "./components/PageHeader";
 import { useAuth } from "./_core/hooks/useAuth";
+import PreviewBannerFixed from "./components/PreviewBannerFixed";
 
 function AppLayout() {
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const isPreview = (user as any)?.isPreviewMode === true;
 
   if (!isAuthenticated) {
     return (
@@ -32,6 +34,10 @@ function AppLayout() {
 
   return (
     <div className="app-container">
+      {/* プレビュー中は最上部にバナーを固定表示 */}
+      <PreviewBannerFixed />
+      {/* プレビューバナー分のスペーサー */}
+      {isPreview && <div style={{ height: "28px" }} />}
       <PageHeader />
       <div className="page-content">
         <Switch>

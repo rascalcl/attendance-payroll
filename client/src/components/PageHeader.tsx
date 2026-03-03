@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { LogOut } from "lucide-react";
 import { toast } from "sonner";
+import PreviewBanner from "./PreviewBanner";
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "出退勤選択",
@@ -34,7 +35,6 @@ export default function PageHeader() {
   const { user } = useAuth();
   const title = PAGE_TITLES[location] ?? "出退勤管理システム";
   const role = user?.role ?? "user";
-
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
       toast.success("ログアウトしました");
@@ -49,6 +49,10 @@ export default function PageHeader() {
         <h1 className="text-base font-bold text-foreground">{title}</h1>
         {user && (
           <div className="flex items-center gap-2">
+            {/* 管理者のみロール切り替えボタンを表示 */}
+            {(user as any)?.actualRole === "admin" && (
+              <PreviewBanner />
+            )}
             <div className="flex items-center gap-1.5">
               <span className="text-xs text-muted-foreground hidden sm:block">{user.name}</span>
               <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ROLE_COLORS[role] ?? "bg-gray-100 text-gray-700"}`}>

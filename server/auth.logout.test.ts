@@ -27,6 +27,9 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
 
   const ctx: TrpcContext = {
     user,
+    previewRole: null,
+    previewEmployeeId: null,
+    effectiveRole: user.role,
     req: {
       protocol: "https",
       headers: {},
@@ -49,7 +52,8 @@ describe("auth.logout", () => {
     const result = await caller.auth.logout();
 
     expect(result).toEqual({ success: true });
-    expect(clearedCookies).toHaveLength(1);
+    // ログアウト時はセッションCookie + プレビューロールCookie + プレビュー従業員Cookieの3件をクリア
+    expect(clearedCookies).toHaveLength(3);
     expect(clearedCookies[0]?.name).toBe(COOKIE_NAME);
     expect(clearedCookies[0]?.options).toMatchObject({
       maxAge: -1,
@@ -58,5 +62,7 @@ describe("auth.logout", () => {
       httpOnly: true,
       path: "/",
     });
+    expect(clearedCookies[1]?.name).toBe("preview_role");
+    expect(clearedCookies[2]?.name).toBe("preview_employee_id");
   });
 });
