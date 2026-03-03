@@ -1,5 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import { AlarmClock, BarChart3, FileText, List, Settings, Users, UserCircle, Wallet } from "lucide-react";
+import { AlarmClock, BarChart3, CalendarDays, FileText, List, Settings, Users, UserCircle, Wallet } from "lucide-react";
 import { useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +21,12 @@ const NAV_ITEMS: NavItem[] = [
     path: "/records",
     label: "出退勤記録",
     icon: <List className="w-5 h-5" />,
+    roles: ["admin", "accounting", "employee", "user"],
+  },
+  {
+    path: "/shift",
+    label: "シフト",
+    icon: <CalendarDays className="w-5 h-5" />,
     roles: ["admin", "accounting", "employee", "user"],
   },
   {

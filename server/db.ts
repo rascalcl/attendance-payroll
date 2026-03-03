@@ -1196,3 +1196,183 @@ export async function upsertEmploymentInsuranceSetting(data: {
     });
   }
 }
+
+// ─── Shift Management ────────────────────────────────────────────────────────
+
+import { shiftRequests, shifts, ShiftRequest, Shift } from "../drizzle/schema";
+
+export async function getShiftRequests(opts: {
+  employeeId?: number;
+  yearMonth?: string;
+  status?: "pending" | "approved" | "rejected" | "modified";
+}) {
+  const db = await getDb();
+  if (!db) return [];
+
+  const conditions: ReturnType<typeof sql>[] = [];
+  if (opts.employeeId !== undefined) {
+    conditions.push(sql`${shiftRequests.employeeId} = ${opts.employeeId}`);
+  }
+  if (opts.status) {
+    conditions.push(sql`${shiftRequests.status} = ${opts.status}`);
+  }
+  if (opts.yearMonth) {
+    const [year, month] = opts.yearMonth.split("-").map(Number);
+    const firstDay = `${opts.yearMonth}-01`;
+    const lastDay = new Date(year, month, 0).toISOString().split("T")[0];
+    conditions.push(sql`${shiftRequests.targetDate} >= ${firstDay}`);
+    conditions.push(sql`${shiftRequests.targetDate} <= ${lastDay}`);
+  }
+
+  return db
+    .select({
+      id: shiftRequests.id,
+      employeeId: shiftRequests.employeeId,
+      requestType: shiftRequests.requestType,
+      targetDate: shiftRequests.targetDate,
+      startTime: shiftRequests.startTime,
+      endTime: shiftRequests.endTime,
+      note: shiftRequests.note,
+      status: shiftRequests.status,
+      adminNote: shiftRequests.adminNote,
+      reviewedBy: shiftRequests.reviewedBy,
+      reviewedAt: shiftRequests.reviewedAt,
+      createdAt: shiftRequests.createdAt,
+      updatedAt: shiftRequests.updatedAt,
+      employeeName: employees.name,
+      employeeCode: employees.employeeCode,
+    })
+    .from(shiftRequests)
+    .leftJoin(employees, eq(shiftRequests.employeeId, employees.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(shiftRequests.targetDate));
+}
+
+export async function createShiftRequest(data: {
+  employeeId: number;
+  requestType: "available" | "unavailable";
+  targetDate: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  note?: string | null;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(shiftRequests).values({
+    employeeId: data.employeeId,
+    requestType: data.requestType,
+    targetDate: new Date(data.targetDate),
+    startTime: data.startTime ?? null,
+    endTime: data.endTime ?? null,
+    note: data.note ?? null,
+    status: "pending",
+  });
+}
+
+export async function getShiftRequestById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(shiftRequests).where(eq(shiftRequests.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function updateShiftRequest(id: number, data: Partial<{
+  status: "pending" | "approved" | "rejected" | "modified";
+  adminNote: string | null;
+  reviewedBy: number;
+  reviewedAt: Date;
+  startTime: string | null;
+  endTime: string | null;
+}>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(shiftRequests).set(data).where(eq(shiftRequests.id, id));
+}
+
+export async function deleteShiftRequest(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(shiftRequests).where(eq(shiftRequests.id, id));
+}
+
+export async function getShifts(opts: {
+  employeeId?: number;
+  yearMonth?: string;
+}) {
+  const db = await getDb();
+  if (!db) return [];
+
+  const conditions: ReturnType<typeof sql>[] = [];
+  if (opts.employeeId !== undefined) {
+    conditions.push(sql`${shifts.employeeId} = ${opts.employeeId}`);
+  }
+  if (opts.yearMonth) {
+    const [year, month] = opts.yearMonth.split("-").map(Number);
+    const firstDay = `${opts.yearMonth}-01`;
+    const lastDay = new Date(year, month, 0).toISOString().split("T")[0];
+    conditions.push(sql`${shifts.shiftDate} >= ${firstDay}`);
+    conditions.push(sql`${shifts.shiftDate} <= ${lastDay}`);
+  }
+
+  return db
+    .select({
+      id: shifts.id,
+      employeeId: shifts.employeeId,
+      shiftDate: shifts.shiftDate,
+      startTime: shifts.startTime,
+      endTime: shifts.endTime,
+      breakMinutes: shifts.breakMinutes,
+      note: shifts.note,
+      sourceRequestId: shifts.sourceRequestId,
+      createdAt: shifts.createdAt,
+      updatedAt: shifts.updatedAt,
+      employeeName: employees.name,
+      employeeCode: employees.employeeCode,
+    })
+    .from(shifts)
+    .leftJoin(employees, eq(shifts.employeeId, employees.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(shifts.shiftDate);
+}
+
+export async function createShift(data: {
+  employeeId: number;
+  shiftDate: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes?: number;
+  note?: string | null;
+  sourceRequestId?: number | null;
+  createdBy?: number | null;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(shifts).values({
+    employeeId: data.employeeId,
+    shiftDate: new Date(data.shiftDate),
+    startTime: data.startTime,
+    endTime: data.endTime,
+    breakMinutes: data.breakMinutes ?? 60,
+    note: data.note ?? null,
+    sourceRequestId: data.sourceRequestId ?? null,
+    createdBy: data.createdBy ?? null,
+  });
+}
+
+export async function updateShift(id: number, data: Partial<{
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  note: string | null;
+  updatedBy: number;
+}>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(shifts).set(data).where(eq(shifts.id, id));
+}
+
+export async function deleteShift(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(shifts).where(eq(shifts.id, id));
+}

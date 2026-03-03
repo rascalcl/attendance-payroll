@@ -12,6 +12,7 @@ import MonthlySummaryPage from "./pages/MonthlySummaryPage";
 import PayslipPage from "./pages/PayslipPage";
 import SettingsPage from "./pages/SettingsPage";
 import MyPage from "./pages/MyPage";
+import ShiftPage from "./pages/ShiftPage";
 import WageSettingsPage from "./pages/WageSettingsPage";
 import BottomNav from "./components/BottomNav";
 import PageHeader from "./components/PageHeader";
@@ -43,6 +44,7 @@ function AppLayout() {
           <Route path="/settings" component={SettingsPage} />
           <Route path="/wage-settings" component={WageSettingsPage} />
           <Route path="/mypage" component={MyPage} />
+          <Route path="/shift" component={ShiftPage} />
           <Route path="/404" component={NotFound} />
           <Route component={NotFound} />
         </Switch>

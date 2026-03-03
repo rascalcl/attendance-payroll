@@ -283,3 +283,49 @@ export const employeeSocialInsuranceSettings = mysqlTable("employee_social_insur
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 export type EmployeeSocialInsuranceSetting = typeof employeeSocialInsuranceSettings.$inferSelect;
+
+/**
+ * シフト申請テーブル
+ * 従業員が「入れる日時（available）」または「入れない日（unavailable）」を申請する
+ * 管理者が承認・却下・修正して確定シフトに反映する
+ */
+export const shiftRequests = mysqlTable("shift_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  employeeId: int("employeeId").notNull().references(() => employees.id),
+  requestType: mysqlEnum("requestType", ["available", "unavailable"]).notNull(), // available=出勤可能希望, unavailable=休み希望
+  targetDate: date("targetDate").notNull(), // 対象日
+  startTime: varchar("startTime", { length: 5 }), // 希望開始時刻 "HH:MM"（unavailableの場合はnull可）
+  endTime: varchar("endTime", { length: 5 }), // 希望終了時刻 "HH:MM"（unavailableの場合はnull可）
+  note: text("note"), // 従業員からのメモ
+  status: mysqlEnum("status", ["pending", "approved", "rejected", "modified"]).default("pending").notNull(),
+  adminNote: text("adminNote"), // 管理者からのコメント
+  reviewedBy: int("reviewedBy").references(() => users.id), // 承認した管理者
+  reviewedAt: timestamp("reviewedAt"), // 承認日時
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type ShiftRequest = typeof shiftRequests.$inferSelect;
+export type InsertShiftRequest = typeof shiftRequests.$inferInsert;
+
+/**
+ * 確定シフトテーブル
+ * 管理者が確定したシフト（申請から作成 or 直接作成）
+ */
+export const shifts = mysqlTable("shifts", {
+  id: int("id").autoincrement().primaryKey(),
+  employeeId: int("employeeId").notNull().references(() => employees.id),
+  shiftDate: date("shiftDate").notNull(), // シフト日
+  startTime: varchar("startTime", { length: 5 }).notNull(), // 開始時刻 "HH:MM"
+  endTime: varchar("endTime", { length: 5 }).notNull(), // 終了時刻 "HH:MM"
+  breakMinutes: int("breakMinutes").default(60).notNull(), // 休憩時間（分）
+  note: text("note"), // メモ
+  sourceRequestId: int("sourceRequestId").references(() => shiftRequests.id), // 元の申請ID（nullなら直接作成）
+  createdBy: int("createdBy").references(() => users.id),
+  updatedBy: int("updatedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Shift = typeof shifts.$inferSelect;
+export type InsertShift = typeof shifts.$inferInsert;

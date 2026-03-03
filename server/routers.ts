@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { shiftRouter } from "./routers/shift";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -792,5 +793,6 @@ export const appRouter = router({
         return { success: true, count: input.items.length };
       }),
   }),
+  shift: shiftRouter,
 });
 export type AppRouter = typeof appRouter;
