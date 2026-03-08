@@ -254,3 +254,8 @@
 - [x] フロントエンド：プレビュー中は画面最上部に「プレビュー中：従業員ロール」バナー固定表示（PreviewBannerFixed）
 - [x] フロントエンド：従業員選択付きプレビュー（従業員の出退勤・給与明細・シフトを従業員視点で確認）
 - [x] テスト：logoutの3件Cookieクリアテストに更新（28テスト全通過）
+
+## バグ修正（v1.34.1）：ロール切り替えプレビューの従業員情報取得エラー
+- [x] 調査：shift.createRequestでpreviewEmployeeIdを使わず管理者のuserIdで従業員検索していたため「NOT_FOUND」になっていた
+- [x] 修正：shift.createRequestにpreviewEmployeeId対応を追加
+- [x] 修正：shift.deleteRequestにpreviewEmployeeId対応を追加（28テスト全通過）

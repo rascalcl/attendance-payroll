@@ -56,9 +56,14 @@ export const shiftRouter = router({
       let empId = input.employeeId;
 
       if (!empId) {
-        const emp = await getEmployeeByUserId(user.id);
-        if (!emp) throw new TRPCError({ code: "NOT_FOUND", message: "従業員情報が見つかりません" });
-        empId = emp.id;
+        // プレビュー中（管理者が従業員ロールをプレビュー）の場合はpreviewEmployeeIdを使用
+        if (ctx.previewRole === "employee" && ctx.previewEmployeeId != null) {
+          empId = ctx.previewEmployeeId;
+        } else {
+          const emp = await getEmployeeByUserId(user.id);
+          if (!emp) throw new TRPCError({ code: "NOT_FOUND", message: "従業員情報が見つかりません" });
+          empId = emp.id;
+        }
       } else if (user.role !== "admin") {
         throw new TRPCError({ code: "FORBIDDEN", message: "管理者のみ代理申請できます" });
       }
@@ -148,8 +153,15 @@ export const shiftRouter = router({
       if (!req) throw new TRPCError({ code: "NOT_FOUND" });
 
       if (ctx.user.role !== "admin") {
-        const emp = await getEmployeeByUserId(ctx.user.id);
-        if (!emp || req.employeeId !== emp.id) {
+        // プレビュー中は指定従業員で確認、それ以外は自分の従業員情報で確認
+        let empId: number | null = null;
+        if (ctx.previewRole === "employee" && ctx.previewEmployeeId != null) {
+          empId = ctx.previewEmployeeId;
+        } else {
+          const emp = await getEmployeeByUserId(ctx.user.id);
+          empId = emp?.id ?? null;
+        }
+        if (!empId || req.employeeId !== empId) {
           throw new TRPCError({ code: "FORBIDDEN" });
         }
         if (req.status !== "pending") {
